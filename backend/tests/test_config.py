@@ -68,3 +68,9 @@ def test_plain_postgres_urls_use_psycopg() -> None:
 
     assert str(engine.url).startswith("postgresql+psycopg://")
     engine.dispose()
+
+
+def test_settings_normalise_plain_postgres_urls() -> None:
+    settings = Settings(_env_file=None, database_url="postgresql://user:pass@host:5432/demo")
+
+    assert settings.database_url == "postgresql+psycopg://user:pass@host:5432/demo"
