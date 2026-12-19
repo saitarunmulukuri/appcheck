@@ -136,6 +136,15 @@ Status: complete (backend verified); frontend test/build blocked by host memory
 
 NEXT: B4
 
+## Render deployment prep (2026-12-20)
+
+Status: config ready; not deployed (user deploys)
+
+- [x] `render.yaml` blueprint (API, worker, free Postgres and Key Value; MobSF not deployed)
+- [x] `CORS_ORIGINS` setting (backend reads it instead of a hardcoded origin)
+- [x] Plain `postgresql://` URLs automatically use the psycopg driver
+- [x] `docs/render-deploy.md` with the exact env vars and free-tier limitations
+
 ## Practice APKs
 
 Target directory: `D:\authorised-apks`

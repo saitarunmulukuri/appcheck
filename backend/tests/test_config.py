@@ -47,3 +47,24 @@ def test_config_endpoint_returns_the_upload_limit(client) -> None:
 
     assert response.status_code == 200
     assert response.json() == {"max_apk_size_bytes": 300 * 1024 * 1024}
+
+
+def test_cors_origins_are_split_from_the_setting() -> None:
+    settings = Settings(
+        _env_file=None,
+        cors_origins="http://localhost:5173, https://example.vercel.app ,",
+    )
+
+    assert settings.allowed_origins == [
+        "http://localhost:5173",
+        "https://example.vercel.app",
+    ]
+
+
+def test_plain_postgres_urls_use_psycopg() -> None:
+    from app.database.session import create_engine_for_url
+
+    engine = create_engine_for_url("postgresql://user:pass@localhost:5432/demo")
+
+    assert str(engine.url).startswith("postgresql+psycopg://")
+    engine.dispose()

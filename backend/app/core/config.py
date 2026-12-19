@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "PayShield"
     environment: Literal["development", "test", "production"] = "development"
     api_v1_prefix: str = "/api/v1"
+    cors_origins: str = "http://localhost:5173"
     database_url: str = "sqlite:///./data/payshield.db"
     sqlite_busy_timeout_ms: int = Field(default=10000, gt=0)
     upload_dir: str = "./uploads"
@@ -30,6 +31,11 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        """The CORS origins, split from the comma-separated setting."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @model_validator(mode="after")
     def require_keys_in_production(self) -> Self:

@@ -5,8 +5,6 @@ from app.api.router import api_router
 from app.api.routes.health import router as health_router
 from app.core.config import get_settings
 
-ALLOWED_ORIGINS = ["http://localhost:5173"]
-
 
 def create_app() -> FastAPI:
     """Build the PayShield API application."""
@@ -14,7 +12,7 @@ def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, version="0.1.0")
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=ALLOWED_ORIGINS,
+        allow_origins=settings.allowed_origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "X-API-Key"],
     )

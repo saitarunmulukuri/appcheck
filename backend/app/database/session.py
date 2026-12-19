@@ -24,6 +24,9 @@ def _sqlite_pragmas(busy_timeout_ms: int) -> Any:
 
 def create_engine_for_url(url: str, *, busy_timeout_ms: int = 5000) -> Engine:
     """Create an engine, applying WAL mode and a busy timeout for SQLite."""
+    if url.startswith("postgresql://"):
+        # Hosting providers hand out plain postgres:// URLs; use psycopg 3.
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     connect_args: dict[str, Any] = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False

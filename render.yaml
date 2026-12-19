@@ -1,0 +1,81 @@
+# Render Blueprint for PayShield.
+# Deploy with: Render Dashboard -> New -> Blueprint, or `render blueprint launch`.
+# MobSF is NOT deployed here: APK scanning stays on the local stack.
+services:
+  - type: web
+    name: payshield-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: singapore
+    healthCheckPath: /health/live
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: payshield-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: payshield-kv
+          property: connectionString
+      - key: PAYSHIELD_API_KEY
+        sync: false
+      - key: MOBSF_BASE_URL
+        value: http://127.0.0.1:9
+      - key: MOBSF_API_KEY
+        value: disabled-scanner-not-deployed
+      - key: CORS_ORIGINS
+        sync: false
+      - key: UPLOAD_DIR
+        value: /tmp/payshield/uploads
+      - key: REPORTS_DIR
+        value: /tmp/payshield/reports
+      - key: EVIDENCE_DIR
+        value: /tmp/payshield/uploads/evidence
+
+  - type: worker
+    name: payshield-worker
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: singapore
+    command: python -m app.workers.start
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: payshield-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: payshield-kv
+          property: connectionString
+      - key: PAYSHIELD_API_KEY
+        sync: false
+      - key: MOBSF_BASE_URL
+        value: http://127.0.0.1:9
+      - key: MOBSF_API_KEY
+        value: disabled-scanner-not-deployed
+      - key: UPLOAD_DIR
+        value: /tmp/payshield/uploads
+      - key: REPORTS_DIR
+        value: /tmp/payshield/reports
+      - key: EVIDENCE_DIR
+        value: /tmp/payshield/uploads/evidence
+
+databases:
+  - name: payshield-db
+    plan: free
+    databaseName: payshield
+    user: payshield
+
+keyValue:
+  - name: payshield-kv
+    plan: free
