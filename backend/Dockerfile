@@ -17,7 +17,7 @@ COPY --chown=payshield:payshield migrations ./migrations
 
 RUN pip install --no-cache-dir ".[dev]" \
     && rm -rf /app/build /app/*.egg-info
-RUN mkdir -p /app/data /app/uploads && chown -R payshield:payshield /app
+RUN mkdir -p /data/db /data/uploads /data/reports && chown -R payshield:payshield /app /data
 
 USER payshield
 

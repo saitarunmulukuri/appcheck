@@ -1,6 +1,7 @@
 import io
 import zipfile
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.database.base import Base
 from app.database.session import create_engine_for_url, get_db
 from app.main import create_app
+from app.workers.queue import get_queue
 
 
 def build_apk(entries: dict[str, bytes] | None = None, *, manifest: bool = True) -> bytes:
@@ -48,6 +50,19 @@ def corrupt_central_directory(data: bytes) -> bytes:
     return bytes(raw)
 
 
+class FakeQueue:
+    """Records enqueued jobs; can simulate an unavailable queue."""
+
+    def __init__(self) -> None:
+        self.jobs: list[tuple[object, tuple[Any, ...], dict[str, Any]]] = []
+        self.fail_with: Exception | None = None
+
+    def enqueue(self, func: object, *args: Any, **kwargs: Any) -> None:
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.jobs.append((func, args, kwargs))
+
+
 @pytest.fixture()
 def make_apk() -> Callable[..., bytes]:
     return build_apk
@@ -70,6 +85,7 @@ def settings(tmp_path) -> Settings:
         environment="test",
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         upload_dir=str(tmp_path / "uploads"),
+        reports_dir=str(tmp_path / "reports"),
         redis_url="redis://localhost:6379/0",
         mobsf_api_key="test-only-key",
     )
@@ -77,7 +93,10 @@ def settings(tmp_path) -> Settings:
 
 @pytest.fixture()
 def engine(settings: Settings) -> Iterator[Engine]:
-    engine = create_engine_for_url(settings.database_url, busy_timeout_ms=5000)
+    engine = create_engine_for_url(
+        settings.database_url,
+        busy_timeout_ms=settings.sqlite_busy_timeout_ms,
+    )
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
@@ -89,7 +108,16 @@ def session_factory(engine: Engine) -> sessionmaker[Session]:
 
 
 @pytest.fixture()
-def client(settings: Settings, session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+def queue() -> FakeQueue:
+    return FakeQueue()
+
+
+@pytest.fixture()
+def client(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    queue: FakeQueue,
+) -> Iterator[TestClient]:
     app = create_app()
 
     def override_db() -> Iterator[Session]:
@@ -101,5 +129,6 @@ def client(settings: Settings, session_factory: sessionmaker[Session]) -> Iterat
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_queue] = lambda: queue
     with TestClient(app) as test_client:
         yield test_client

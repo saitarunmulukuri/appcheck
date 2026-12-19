@@ -1,17 +1,25 @@
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from redis.exceptions import RedisError
+from rq import Queue
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
+from app.models.scan_status import ScanStatus
 from app.schemas.scan import ScanResponse
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
 from app.services.scan_service import DuplicateScanError
+from app.workers.queue import get_queue
+from app.workers.scan_worker import run_scan
 
 router = APIRouter(tags=["scans"])
+
+JOB_TIMEOUT_SECONDS = 3600
 
 
 @router.post(
@@ -24,6 +32,7 @@ def create_scan(
     file: Annotated[UploadFile, File()],
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    queue: Annotated[Queue, Depends(get_queue)],
 ) -> ScanResponse:
     """Validate an APK upload, store it privately and create a queued scan."""
     pending: storage.PendingUpload | None = None
@@ -60,6 +69,18 @@ def create_scan(
     finally:
         if pending is not None:
             storage.discard(pending)
+
+    try:
+        queue.enqueue(run_scan, scan.id, job_id=scan.id, job_timeout=JOB_TIMEOUT_SECONDS)
+    except (RedisError, OSError) as exc:
+        scan.status = ScanStatus.FAILED.value
+        scan.error = "The scan could not be queued"
+        scan.updated_at = datetime.now(UTC)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The scan queue is unavailable",
+        ) from exc
 
     return ScanResponse.from_scan(scan)
 

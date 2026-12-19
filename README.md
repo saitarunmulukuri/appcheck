@@ -14,13 +14,15 @@ Implemented so far:
   uncompressed-size limits, path-traversal rejection, encrypted-archive rejection).
 - Content-addressed APK storage and SHA-256 hashing.
 - A `scans` table managed by Alembic, with SQLite WAL mode and a busy timeout.
+- An RQ worker that uploads the stored APK to MobSF, runs the scan and stores the raw
+  JSON report (findings normalisation comes later).
 - A Vite + React + TypeScript frontend foundation with Tailwind CSS and shadcn-style
   configuration (placeholder page only; the dashboard is a later phase).
 - Docker Compose with a private MobSF and Redis, and a single-file backend image that
   runs migrations on start.
 - Python 3.12 and Node 22 tooling, tests, linting, formatting and type checking.
 
-Not implemented yet: scanning/worker integration, findings, dashboard, comparison,
+Not implemented yet: findings extraction/normalisation, dashboard, comparison,
 reports and authentication.
 
 ## Stack
@@ -28,8 +30,9 @@ reports and authentication.
 - Frontend: React, Vite, TypeScript, Tailwind CSS, shadcn/ui configuration, Vitest and
   React Testing Library.
 - Backend: Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy and Alembic.
-- Infra: Docker Compose, MobSF v4.7.1 (pinned by digest), Redis 7.4.2 (pinned by digest).
-- Future phases: RQ worker, PostgreSQL and Playwright PDF reports.
+- Infra: Docker Compose, MobSF v4.7.1 (pinned by digest), Redis 7.4.2 (pinned by digest),
+  an RQ worker, and named volumes for the SQLite database, uploads and raw reports.
+- Future phases: PostgreSQL and Playwright PDF reports.
 
 ## Repository layout
 
@@ -66,6 +69,10 @@ Upload responses:
 | Larger than the configured limit (default 300 MiB) | `413` |
 | Duplicate APK while an active/completed scan exists | `409` with the existing `scan_id` |
 | Unknown scan ID | `404` |
+
+Retry semantics: when the previous scan for an APK is `Failed`, a new upload creates a
+**new scan row with a new `scan_id`**; the failed row is kept for history. A duplicate of
+a scan in any other status returns `409` with that scan's `scan_id`.
 
 No client ever needs the MobSF API key. Only the backend talks to MobSF.
 

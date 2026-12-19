@@ -215,4 +215,4 @@ def test_rejected_upload_leaves_no_partial_files(
 def test_sqlite_uses_wal_and_busy_timeout(engine: Engine) -> None:
     with engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
-        assert connection.exec_driver_sql("PRAGMA busy_timeout").scalar() == 5000
+        assert connection.exec_driver_sql("PRAGMA busy_timeout").scalar() == 10000
