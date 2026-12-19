@@ -1,0 +1,141 @@
+name: payshield
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: payshield-backend:dev
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/payshield.db}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      MOBSF_BASE_URL: http://mobsf:8000
+      MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
+      MAX_APK_SIZE_BYTES: ${MAX_APK_SIZE_BYTES:-314572800}
+      MAX_ZIP_ENTRIES: ${MAX_ZIP_ENTRIES:-20000}
+      MAX_ZIP_UNCOMPRESSED_BYTES: ${MAX_ZIP_UNCOMPRESSED_BYTES:-524288000}
+      SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-5000}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - backend-data:/app/data
+      - backend-uploads:/app/uploads
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    depends_on:
+      redis:
+        condition: service_healthy
+      mobsf:
+        condition: service_healthy
+    networks:
+      - edge
+      - internal
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  redis:
+    image: redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952
+    restart: unless-stopped
+    init: true
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'appendonly yes\nrequirepass %s\n' "$$REDIS_PASSWORD" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    volumes:
+      - redis-data:/data
+    networks:
+      - internal
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    stop_grace_period: 10s
+
+  mobsf:
+    image: opensecurity/mobile-security-framework-mobsf:v4.7.1@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
+    restart: unless-stopped
+    init: true
+    environment:
+      MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
+      MOBSF_API_ONLY: "1"
+      MOBSF_ASYNC_ANALYSIS: "0"
+    networks:
+      - internal
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import os, urllib.request; req = urllib.request.Request('http://127.0.0.1:8000/api/v1/scans', headers={'Authorization': os.environ['MOBSF_API_KEY']}); urllib.request.urlopen(req, timeout=5)"
+      interval: 10s
+      timeout: 6s
+      retries: 18
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+
+  mobsf-probe:
+    profiles: ["probe"]
+    image: payshield-backend:dev
+    restart: "no"
+    read_only: true
+    entrypoint: ["python", "/probe/mobsf_probe.py"]
+    environment:
+      MOBSF_BASE_URL: http://mobsf:8000
+      MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - type: bind
+        source: ./scripts/mobsf_probe.py
+        target: /probe/mobsf_probe.py
+        read_only: true
+    depends_on:
+      mobsf:
+        condition: service_healthy
+    networks:
+      - internal
+
+networks:
+  edge:
+    name: payshield-edge
+  internal:
+    name: payshield-internal
+    internal: true
+
+volumes:
+  backend-data:
+    name: payshield-backend-data
+  backend-uploads:
+    name: payshield-backend-uploads
+  redis-data:
+    name: payshield-redis-data

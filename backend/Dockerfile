@@ -12,12 +12,15 @@ RUN groupadd --system payshield \
 COPY --chown=payshield:payshield pyproject.toml ./
 COPY --chown=payshield:payshield app ./app
 COPY --chown=payshield:payshield tests ./tests
+COPY --chown=payshield:payshield alembic.ini ./
+COPY --chown=payshield:payshield migrations ./migrations
 
-RUN pip install --no-cache-dir ".[dev]"
-RUN chown payshield:payshield /app
+RUN pip install --no-cache-dir ".[dev]" \
+    && rm -rf /app/build /app/*.egg-info
+RUN mkdir -p /app/data /app/uploads && chown -R payshield:payshield /app
 
 USER payshield
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

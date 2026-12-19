@@ -1,0 +1,29 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from app.models.scan import Scan
+
+
+class ScanResponse(BaseModel):
+    """PayShield's public view of a scan; never includes MobSF credentials."""
+
+    scan_id: str
+    sha256: str
+    filename: str
+    size_bytes: int
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_scan(cls, scan: Scan) -> "ScanResponse":
+        return cls(
+            scan_id=scan.id,
+            sha256=scan.sha256,
+            filename=scan.filename,
+            size_bytes=scan.size_bytes,
+            status=scan.status,
+            created_at=scan.created_at,
+            updated_at=scan.updated_at,
+        )

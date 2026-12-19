@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     api_v1_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./data/payshield.db"
+    sqlite_busy_timeout_ms: int = Field(default=5000, gt=0)
+    upload_dir: str = "./uploads"
     redis_url: str = "redis://localhost:6379/0"
     mobsf_base_url: str = "http://mobsf:8000"
     mobsf_api_key: SecretStr = SecretStr("")
