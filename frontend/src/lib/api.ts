@@ -133,9 +133,29 @@ export interface FraudFlag {
 
 // Same origin in development: Vite proxies /api and /health to the backend.
 const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
+const API_KEY_STORAGE = 'payshield-api-key'
+
+export function getStoredApiKey(): string {
+  return window.localStorage.getItem(API_KEY_STORAGE) ?? ''
+}
+
+export function storeApiKey(value: string): void {
+  window.localStorage.setItem(API_KEY_STORAGE, value)
+}
+
+function authHeaders(): Record<string, string> {
+  const key = getStoredApiKey()
+  return key ? { 'X-API-Key': key } : {}
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init)
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      ...authHeaders(),
+      ...((init?.headers as Record<string, string> | undefined) ?? {}),
+    },
+  })
   const text = await response.text()
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`)
@@ -173,7 +193,10 @@ export function getConfig(): Promise<PublicConfig> {
 }
 
 export async function deleteScan(scanId: string): Promise<void> {
-  const response = await fetch(`${API_BASE}/api/v1/scans/${scanId}`, { method: 'DELETE' })
+  const response = await fetch(`${API_BASE}/api/v1/scans/${scanId}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  })
   if (!response.ok && response.status !== 404) {
     throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`)
   }
@@ -182,6 +205,7 @@ export async function deleteScan(scanId: string): Promise<void> {
 export async function deleteEvidence(evidenceId: string): Promise<void> {
   const response = await fetch(`${API_BASE}/api/v1/evidence/${evidenceId}`, {
     method: 'DELETE',
+    headers: authHeaders(),
   })
   if (!response.ok && response.status !== 404) {
     throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`)

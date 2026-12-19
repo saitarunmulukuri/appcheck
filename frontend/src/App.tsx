@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { AppsList } from '@/components/AppsList'
+import { ApiKeyCard } from '@/components/ApiKeyCard'
 import { FindingsTable } from '@/components/FindingsTable'
 import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
@@ -296,6 +297,8 @@ export default function App() {
                 No scan selected yet. Upload an APK to begin.
               </p>
             ) : null}
+
+            <ApiKeyCard />
           </div>
         ) : null}
       </div>

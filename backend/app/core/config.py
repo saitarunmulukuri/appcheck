@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     mobsf_base_url: str = "http://mobsf:8000"
     mobsf_api_key: SecretStr = SecretStr("")
+    payshield_api_key: SecretStr = SecretStr("")
 
     max_apk_size_bytes: int = Field(default=300 * 1024 * 1024, gt=0)
     max_zip_entries: int = Field(default=20_000, gt=0)
@@ -31,10 +32,13 @@ class Settings(BaseSettings):
     )
 
     @model_validator(mode="after")
-    def require_mobsf_key_in_production(self) -> Self:
-        """Fail closed when production is started without a MobSF key."""
-        if self.environment == "production" and not self.mobsf_api_key.get_secret_value():
-            raise ValueError("MOBSF_API_KEY is required in production")
+    def require_keys_in_production(self) -> Self:
+        """Fail closed when production is started without required secrets."""
+        if self.environment == "production":
+            if not self.mobsf_api_key.get_secret_value():
+                raise ValueError("MOBSF_API_KEY is required in production")
+            if not self.payshield_api_key.get_secret_value():
+                raise ValueError("PAYSHIELD_API_KEY is required in production")
         return self
 
 

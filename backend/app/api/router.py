@@ -1,8 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.routes import config, evidence, rules, scans, transactions
+from app.core.security import require_api_key
 
-api_router = APIRouter()
+api_router = APIRouter(dependencies=[Depends(require_api_key)])
 api_router.include_router(config.router, prefix="/config")
 api_router.include_router(scans.router, prefix="/scans")
 api_router.include_router(evidence.router, prefix="/evidence")
