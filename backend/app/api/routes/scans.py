@@ -1,15 +1,15 @@
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from redis.exceptions import RedisError
 from rq import Queue
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
-from app.models.scan_status import ScanStatus
+from app.models.scan import Scan
 from app.schemas.scan import ScanResponse
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
@@ -73,10 +73,13 @@ def create_scan(
     try:
         queue.enqueue(run_scan, scan.id, job_id=scan.id, job_timeout=JOB_TIMEOUT_SECONDS)
     except (RedisError, OSError) as exc:
-        scan.status = ScanStatus.FAILED.value
-        scan.error = "The scan could not be queued"
-        scan.updated_at = datetime.now(UTC)
+        db.delete(scan)
         db.commit()
+        remaining = db.scalar(
+            select(func.count()).select_from(Scan).where(Scan.sha256 == scan.sha256)
+        )
+        if remaining == 0:
+            (Path(settings.upload_dir) / f"{scan.sha256}.apk").unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The scan queue is unavailable",

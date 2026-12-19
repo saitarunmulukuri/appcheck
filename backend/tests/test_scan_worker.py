@@ -164,10 +164,11 @@ def test_upload_enqueues_scan_job(
     assert kwargs == {"job_id": scan_id, "job_timeout": 3600}
 
 
-def test_upload_marks_scan_failed_when_queue_unavailable(
+def test_upload_returns_503_and_cleans_up_when_queue_unavailable(
     client: TestClient,
     queue: Any,
     session_factory: sessionmaker[Session],
+    settings: Settings,
     make_apk,
 ) -> None:
     queue.fail_with = RedisError("redis is down")
@@ -179,7 +180,5 @@ def test_upload_marks_scan_failed_when_queue_unavailable(
 
     assert response.status_code == 503
     with session_factory() as session:
-        scans = session.scalars(select(Scan)).all()
-        assert len(scans) == 1
-        assert scans[0].status == ScanStatus.FAILED.value
-        assert scans[0].error == "The scan could not be queued"
+        assert session.scalars(select(Scan)).all() == []
+    assert list(Path(settings.upload_dir).glob("*.apk")) == []
