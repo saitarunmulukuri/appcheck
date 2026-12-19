@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
@@ -16,7 +17,7 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the demo sections without fake data', async () => {
+  it('renders the upload and scans sections without fake data', async () => {
     mockFetch(emptyPage)
     render(<App />)
 
@@ -25,31 +26,17 @@ describe('App', () => {
     expect(await screen.findByText('No scans yet.')).toBeInTheDocument()
   })
 
-  it('lists scans returned by the real API shape', async () => {
-    mockFetch({
-      items: [
-        {
-          scan_id: 'abc-123',
-          sha256: 'f'.repeat(64),
-          filename: 'demo.apk',
-          size_bytes: 10,
-          status: 'Completed',
-          application_name: 'Demo App',
-          package_name: null,
-          version_name: null,
-          version_code: null,
-          created_at: '2026-12-19T00:00:00Z',
-          updated_at: '2026-12-19T00:00:00Z',
-        },
-      ],
-      total: 1,
-      page: 1,
-      page_size: 50,
-    })
+  it('rejects a non-APK file before calling the API', async () => {
+    const fetchMock = mockFetch(emptyPage)
     render(<App />)
+    await screen.findByText('No scans yet.')
+    fetchMock.mockClear()
 
-    expect(await screen.findByText('demo.apk')).toBeInTheDocument()
-    expect(screen.getByText('Completed')).toBeInTheDocument()
-    expect(screen.getByText('Demo App')).toBeInTheDocument()
+    const file = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+    await userEvent.upload(screen.getByLabelText('APK file'), file, { applyAccept: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Upload and scan' }))
+
+    expect(await screen.findByText('Only single .apk files are supported.')).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

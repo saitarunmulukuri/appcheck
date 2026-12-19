@@ -43,7 +43,22 @@ export interface FindingList {
   severity_counts: Record<string, number>
 }
 
-const API_BASE: string = import.meta.env.VITE_API_BASE ?? 'http://127.0.0.1:8000'
+export interface TriggeringFinding {
+  id: number
+  severity: string
+  title: string
+}
+
+export interface Summary {
+  scan_id: string
+  label: string
+  risk_level: string
+  severity_counts: Record<string, number>
+  triggering_findings: TriggeringFinding[]
+}
+
+// Same origin in development: Vite proxies /api and /health to the backend.
+const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init)
@@ -68,7 +83,28 @@ export function getScan(scanId: string): Promise<Scan> {
   return request(`/api/v1/scans/${scanId}`)
 }
 
+export function getSummary(scanId: string): Promise<Summary> {
+  return request(`/api/v1/scans/${scanId}/summary`)
+}
+
 export function getFindings(scanId: string, severity?: string): Promise<FindingList> {
   const filter = severity ? `&severity=${severity}` : ''
   return request(`/api/v1/scans/${scanId}/findings?page_size=100${filter}`)
+}
+
+export function isTerminal(status: string): boolean {
+  return status === 'Completed' || status === 'Failed'
+}
+
+export function statusState(status: string): 'queued' | 'scanning' | 'completed' | 'failed' {
+  if (status === 'Queued') {
+    return 'queued'
+  }
+  if (status === 'Completed') {
+    return 'completed'
+  }
+  if (status === 'Failed') {
+    return 'failed'
+  }
+  return 'scanning'
 }
