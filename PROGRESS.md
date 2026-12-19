@@ -45,16 +45,40 @@ Status: implemented; awaiting review
       with a stored raw report
 - [ ] Real-APK smoke test (needs practice APKs)
 
+## Phase 5 — Database and scan history
+
+Status: complete and committed
+
+- [x] PostgreSQL 16 (internal network, no host port, 512 MiB limit, named volume);
+      SQLite stays for unit tests; Alembic works on both (verified on a fresh Postgres DB)
+- [x] Migration 0002: application_name, package_name, version_name, version_code
+      extracted from real MobSF reports (null when absent)
+- [x] GET /api/v1/scans with pagination, status filter and sort
+- [x] DELETE /api/v1/scans/{id} removes row, APK, report and MobSF's copy (verified live)
+
+## Phase 6 — Real findings extraction
+
+Status: partly done
+
+- [x] `docs/mobsf-report-structure.md` written from the real InsecureBankv2 and OVAA reports
+- [ ] Finding model and migration 0003
+- [ ] Normaliser modules in `app/scanners/`
+- [ ] Worker "Processing findings" stage (idempotent)
+- [ ] GET /api/v1/scans/{id}/findings and /report endpoints
+- [ ] Tests with trimmed real-report fixtures
+
 ## Practice APKs
 
 Target directory: `D:\authorised-apks`
 
-- [x] `InsecureBankv2-v3.apk` (3,632,378 bytes) from the official release
-- [x] `OVAA-1.0.0-app-debug.apk` (5,538,628 bytes) from the official release
-- [ ] DIVA: the official repo has no prebuilt APK (no releases; README points to
-      payatu.com or a source build with Android Studio)
+- [x] `InsecureBankv2-v3.apk`, `OVAA-1.0.0-app-debug.apk`
+- [x] DIVA alternatives from official releases: `Damn-Vulnerable-Bank-v1.1.0.apk`,
+      `InsecureShop-v1.0.apk` (both scanned, never executed)
+- [ ] DIVA itself: no prebuilt APK in the official repo (README points to payatu.com
+      or a source build)
 
-## Pending after Phase 4
+## Pending after Phase 6
 
-- Phase 5: database and scan history.
-- Suggested "Phase 4.5": a small truthful upload/status page (no fake data).
+- Phase 7 payment rules (design doc not started), the "Phase 4.5" upload/status page,
+  and the remaining normaliser work above.
+
