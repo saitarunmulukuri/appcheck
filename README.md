@@ -76,6 +76,15 @@ a scan in any other status returns `409` with that scan's `scan_id`.
 
 No client ever needs the MobSF API key. Only the backend talks to MobSF.
 
+## API access key
+
+Every `/api/v1/*` route requires the shared key from `PAYSHIELD_API_KEY`
+(header `X-API-Key`); `/health/*` and `/docs` stay open. Paste the key into the
+"API access key" card in the UI - it is stored in that browser only.
+
+This is one shared key for the demo, not individual accounts: anyone with it can see
+or delete anyone else's test data. Use synthetic statements only.
+
 ## Local setup
 
 ### Full stack
