@@ -1,0 +1,40 @@
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime configuration loaded from environment variables or .env."""
+
+    app_name: str = "PayShield"
+    environment: Literal["development", "test", "production"] = "development"
+    api_v1_prefix: str = "/api/v1"
+    database_url: str = "sqlite:///./data/payshield.db"
+    redis_url: str = "redis://localhost:6379/0"
+    mobsf_base_url: str = "http://mobsf:8000"
+    mobsf_api_key: SecretStr = SecretStr("")
+
+    max_apk_size_bytes: int = Field(default=300 * 1024 * 1024, gt=0)
+    max_zip_entries: int = Field(default=20_000, gt=0)
+    max_zip_uncompressed_bytes: int = Field(default=500 * 1024 * 1024, gt=0)
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @model_validator(mode="after")
+    def require_mobsf_key_in_production(self) -> Self:
+        """Fail closed when production is started without a MobSF key."""
+        if self.environment == "production" and not self.mobsf_api_key.get_secret_value():
+            raise ValueError("MOBSF_API_KEY is required in production")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide settings object."""
+    return Settings()
