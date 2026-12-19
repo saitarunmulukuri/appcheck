@@ -44,7 +44,7 @@ services:
     dockerContext: ./backend
     plan: free
     region: singapore
-    command: python -m app.workers.start
+    dockerCommand: python -m app.workers.start
     envVars:
       - key: ENVIRONMENT
         value: production
