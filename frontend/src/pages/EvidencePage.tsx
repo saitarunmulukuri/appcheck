@@ -308,8 +308,7 @@ export function EvidencePage() {
                           </p>
                         ) : null}
                         <p className="mt-1 break-words text-xs">
-                          <span className="font-medium">What to do:</span>{' '}
-                          {flag.recommendation}
+                          <span className="font-medium">What to do:</span> {flag.recommendation}
                         </p>
                       </li>
                     ))}

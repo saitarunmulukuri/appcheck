@@ -136,11 +136,18 @@ const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init)
+  const text = await response.text()
   if (!response.ok) {
-    const body = await response.text()
-    throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`)
+    throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`)
   }
-  return (await response.json()) as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error(
+      `The API at ${API_BASE || window.location.origin} returned a non-JSON response ` +
+        `(HTTP ${response.status}). Is the backend reachable from this page?`,
+    )
+  }
 }
 
 export function uploadApk(file: File): Promise<Scan> {
