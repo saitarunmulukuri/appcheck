@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { AppsList } from '@/components/AppsList'
 import { FindingsTable } from '@/components/FindingsTable'
 import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
@@ -22,7 +23,7 @@ import {
   uploadApk,
 } from '@/lib/api'
 
-type Tab = 'dashboard' | 'scans'
+type Tab = 'dashboard' | 'apps' | 'scans'
 
 const ACTIVE_REFRESH_MS = 3000
 
@@ -153,7 +154,7 @@ export default function App() {
       <Header />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <nav className="mb-6 flex gap-2 print:hidden" aria-label="Main">
-          {(['dashboard', 'scans'] as const).map((value) => (
+          {(['dashboard', 'apps', 'scans'] as const).map((value) => (
             <button
               key={value}
               onClick={() => setTab(value)}
@@ -181,6 +182,10 @@ export default function App() {
         ) : null}
 
         {tab === 'scans' ? <ScansTab scans={scans} onOpen={openScan} /> : null}
+
+        {tab === 'apps' ? (
+          <AppsList scans={scans} uploading={uploading} onOpen={openScan} onUpload={onUpload} />
+        ) : null}
 
         {tab === 'dashboard' ? (
           <div className="space-y-6">

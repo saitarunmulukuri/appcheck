@@ -67,6 +67,18 @@ Status: partly done
 - [ ] GET /api/v1/scans/{id}/findings and /report endpoints
 - [ ] Tests with trimmed real-report fixtures
 
+## P1 - Mobile Apps list with "Add from files"
+
+Status: complete; awaiting phone test
+
+- [x] `AppsList` component with grouped apps and an "Add from files" Android-friendly
+      file picker
+- [x] "apps" tab in the UI
+- [x] 4 component tests; frontend lint, format, typecheck, tests and build pass
+- [x] Tagged `demo-ready`
+
+NEXT: P2
+
 ## Practice APKs
 
 Target directory: `D:\authorised-apks`
