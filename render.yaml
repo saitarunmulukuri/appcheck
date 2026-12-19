@@ -8,7 +8,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free
-    region: singapore
+    region: oregon
     healthCheckPath: /health/live
     envVars:
       - key: ENVIRONMENT
@@ -43,7 +43,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free
-    region: singapore
+    region: oregon
     dockerCommand: python -m app.workers.start
     envVars:
       - key: ENVIRONMENT
@@ -73,7 +73,7 @@ services:
   - type: keyvalue
     name: payshield-kv
     plan: free
-    region: singapore
+    region: oregon
     ipAllowList: []
 
 databases:
