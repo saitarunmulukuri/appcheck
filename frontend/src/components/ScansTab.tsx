@@ -4,9 +4,10 @@ import type { Scan } from '@/lib/api'
 interface ScansTabProps {
   scans: Scan[]
   onOpen: (scanId: string) => void
+  onDelete: (scanId: string) => void
 }
 
-export function ScansTab({ scans, onOpen }: ScansTabProps) {
+export function ScansTab({ scans, onOpen, onDelete }: ScansTabProps) {
   if (scans.length === 0) {
     return (
       <section className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground shadow-sm">
@@ -21,22 +22,25 @@ export function ScansTab({ scans, onOpen }: ScansTabProps) {
 
       <ul className="space-y-3 md:hidden">
         {scans.map((scan) => (
-          <li key={scan.scan_id}>
-            <button
-              onClick={() => onOpen(scan.scan_id)}
-              className="min-h-11 w-full rounded-xl border border-border p-4 text-left"
-            >
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <StatusBadge status={scan.status} />
-                <span className="text-xs text-muted-foreground">
-                  {scan.application_name ?? 'unknown app'}
-                </span>
-              </div>
+          <li key={scan.scan_id} className="rounded-xl border border-border p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <StatusBadge status={scan.status} />
+              <span className="text-xs text-muted-foreground">
+                {scan.application_name ?? 'unknown app'}
+              </span>
+            </div>
+            <button onClick={() => onOpen(scan.scan_id)} className="min-h-11 w-full text-left">
               <p className="break-words font-medium">{scan.filename}</p>
               <p className="text-xs text-muted-foreground">
                 version {scan.version_name ?? 'unknown'}
                 {scan.version_code !== null ? ` (${scan.version_code})` : ''}
               </p>
+            </button>
+            <button
+              onClick={() => onDelete(scan.scan_id)}
+              className="mt-2 min-h-11 rounded-md border border-red-300 px-4 text-xs font-medium text-red-700"
+            >
+              Remove
             </button>
           </li>
         ))}
@@ -66,12 +70,20 @@ export function ScansTab({ scans, onOpen }: ScansTabProps) {
                   {scan.version_code !== null ? ` (${scan.version_code})` : ''}
                 </td>
                 <td className="py-2 text-right">
-                  <button
-                    onClick={() => onOpen(scan.scan_id)}
-                    className="min-h-11 rounded-md border border-border px-4 text-xs"
-                  >
-                    Open
-                  </button>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      onClick={() => onOpen(scan.scan_id)}
+                      className="min-h-11 rounded-md border border-border px-4 text-xs"
+                    >
+                      Open
+                    </button>
+                    <button
+                      onClick={() => onDelete(scan.scan_id)}
+                      className="min-h-11 rounded-md border border-red-300 px-4 text-xs font-medium text-red-700"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

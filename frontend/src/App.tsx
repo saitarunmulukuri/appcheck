@@ -7,13 +7,14 @@ import { Header } from '@/components/Header'
 import { ProgressCard } from '@/components/ProgressCard'
 import { ResultsPanel } from '@/components/ResultsPanel'
 import { ScansTab } from '@/components/ScansTab'
-import { StatCards } from '@/components/StatCards'
 import { UploadCard } from '@/components/UploadCard'
 import { ReportPage } from '@/pages/ReportPage'
+import { EvidencePage } from '@/pages/EvidencePage'
 import {
   type Finding,
   type Scan,
   type Summary,
+  deleteScan,
   getConfig,
   getFindings,
   getScan,
@@ -22,8 +23,9 @@ import {
   listScans,
   uploadApk,
 } from '@/lib/api'
+import { diffFindings } from '@/lib/diff'
 
-type Tab = 'dashboard' | 'apps' | 'scans'
+type Tab = 'dashboard' | 'apps' | 'evidence' | 'scans'
 
 const ACTIVE_REFRESH_MS = 3000
 
@@ -35,6 +37,7 @@ export default function App() {
   const [selected, setSelected] = useState<Scan | null>(null)
   const [summary, setSummary] = useState<Summary | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
+  const [previousFindings, setPreviousFindings] = useState<Finding[] | null>(null)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [severity, setSeverity] = useState('')
   const [maxBytes, setMaxBytes] = useState<number | null>(null)
@@ -45,7 +48,6 @@ export default function App() {
     try {
       const page = await listScans()
       setScans(page.items)
-      setSelectedId((current) => current ?? page.items[0]?.scan_id ?? null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load scans')
     }
@@ -107,6 +109,43 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [selected, loadSelected, refreshScans])
 
+  useEffect(() => {
+    if (!selected || !isTerminal(selected.status)) {
+      setPreviousFindings(null)
+      return
+    }
+    const appKey = selected.package_name ?? selected.application_name ?? selected.filename
+    const previous = scans
+      .filter(
+        (scan) =>
+          (scan.package_name ?? scan.application_name ?? scan.filename) === appKey &&
+          scan.scan_id !== selected.scan_id &&
+          new Date(scan.created_at).getTime() < new Date(selected.created_at).getTime(),
+      )
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
+    if (!previous) {
+      setPreviousFindings(null)
+      return
+    }
+    let cancelled = false
+    getFindings(previous.scan_id)
+      .then((page) => {
+        if (!cancelled) {
+          setPreviousFindings(page.items)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreviousFindings(null)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selected, scans])
+
+  const diff = diffFindings(findings, previousFindings)
+
   const onUpload = async (file: File): Promise<boolean> => {
     setUploading(true)
     setError('')
@@ -132,6 +171,25 @@ export default function App() {
     }
   }
 
+  const onDeleteScan = async (scanId: string) => {
+    if (!window.confirm('Remove this scan, its APK and its report?')) {
+      return
+    }
+    try {
+      await deleteScan(scanId)
+      if (selectedId === scanId) {
+        setSelectedId(null)
+        setSelected(null)
+        setSummary(null)
+        setFindings([])
+        setCounts({})
+      }
+      await refreshScans()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove the scan')
+    }
+  }
+
   const openScan = (scanId: string) => {
     setTab('dashboard')
     setSelectedId(scanId)
@@ -154,7 +212,7 @@ export default function App() {
       <Header />
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
         <nav className="mb-6 flex gap-2 print:hidden" aria-label="Main">
-          {(['dashboard', 'apps', 'scans'] as const).map((value) => (
+          {(['dashboard', 'apps', 'evidence', 'scans'] as const).map((value) => (
             <button
               key={value}
               onClick={() => setTab(value)}
@@ -181,11 +239,25 @@ export default function App() {
           </div>
         ) : null}
 
-        {tab === 'scans' ? <ScansTab scans={scans} onOpen={openScan} /> : null}
+        {tab === 'scans' ? (
+          <ScansTab
+            scans={scans}
+            onOpen={openScan}
+            onDelete={(scanId) => void onDeleteScan(scanId)}
+          />
+        ) : null}
 
         {tab === 'apps' ? (
-          <AppsList scans={scans} uploading={uploading} onOpen={openScan} onUpload={onUpload} />
+          <AppsList
+            scans={scans}
+            uploading={uploading}
+            onOpen={openScan}
+            onUpload={onUpload}
+            onDelete={(scanId) => void onDeleteScan(scanId)}
+          />
         ) : null}
+
+        {tab === 'evidence' ? <EvidencePage /> : null}
 
         {tab === 'dashboard' ? (
           <div className="space-y-6">
@@ -202,6 +274,7 @@ export default function App() {
                     findings={findings}
                     severity={severity}
                     onSeverityChange={(value) => void onSeverity(value)}
+                    diff={diff}
                   />
                 </div>
                 <div className="hidden md:block">
@@ -212,6 +285,7 @@ export default function App() {
                     onSeverityChange={(value) => void onSeverity(value)}
                     onExport={() => setReportScanId(selected.scan_id)}
                     exportDisabled={false}
+                    diff={diff}
                   />
                 </div>
               </>
@@ -222,12 +296,6 @@ export default function App() {
                 No scan selected yet. Upload an APK to begin.
               </p>
             ) : null}
-
-            <StatCards
-              totalScans={scans.length}
-              recent={scans}
-              severityCounts={summary ? summary.severity_counts : null}
-            />
           </div>
         ) : null}
       </div>

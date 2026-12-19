@@ -49,10 +49,10 @@ def save_to_temp(stream: BinaryIO, *, max_size_bytes: int, temp_dir: Path) -> Pe
     return PendingUpload(temp_path=temp_path, sha256=digest.hexdigest(), size_bytes=size)
 
 
-def store(pending: PendingUpload, upload_dir: Path) -> Path:
+def store(pending: PendingUpload, upload_dir: Path, *, suffix: str = ".apk") -> Path:
     """Move a validated upload to its content-addressed final path."""
     upload_dir.mkdir(parents=True, exist_ok=True)
-    final_path = upload_dir / f"{pending.sha256}.apk"
+    final_path = upload_dir / f"{pending.sha256}{suffix}"
     if final_path.exists():
         pending.temp_path.unlink(missing_ok=True)
         return final_path

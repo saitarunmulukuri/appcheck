@@ -36,7 +36,15 @@ describe('AppsList', () => {
       }),
     ]
 
-    render(<AppsList scans={scans} uploading={false} onOpen={() => {}} onUpload={vi.fn()} />)
+    render(
+      <AppsList
+        scans={scans}
+        uploading={false}
+        onOpen={() => {}}
+        onUpload={vi.fn()}
+        onDelete={() => {}}
+      />,
+    )
 
     expect(screen.getByText('Demo App')).toBeInTheDocument()
     expect(screen.getByText('Other App')).toBeInTheDocument()
@@ -46,7 +54,15 @@ describe('AppsList', () => {
 
   it('opens the file picker from "Add from files"', async () => {
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click')
-    render(<AppsList scans={[]} uploading={false} onOpen={() => {}} onUpload={vi.fn()} />)
+    render(
+      <AppsList
+        scans={[]}
+        uploading={false}
+        onOpen={() => {}}
+        onUpload={vi.fn()}
+        onDelete={() => {}}
+      />,
+    )
 
     await userEvent.click(screen.getByRole('button', { name: 'Add from files' }))
 
@@ -56,7 +72,15 @@ describe('AppsList', () => {
 
   it('uploads a chosen APK through the callback', async () => {
     const onUpload = vi.fn(async () => true)
-    render(<AppsList scans={[]} uploading={false} onOpen={() => {}} onUpload={onUpload} />)
+    render(
+      <AppsList
+        scans={[]}
+        uploading={false}
+        onOpen={() => {}}
+        onUpload={onUpload}
+        onDelete={() => {}}
+      />,
+    )
 
     const file = new File([new Uint8Array(10)], 'chosen.apk')
     await userEvent.upload(screen.getByLabelText('Add APK from files'), file, {
@@ -68,7 +92,15 @@ describe('AppsList', () => {
 
   it('rejects a non-APK file', async () => {
     const onUpload = vi.fn(async () => true)
-    render(<AppsList scans={[]} uploading={false} onOpen={() => {}} onUpload={onUpload} />)
+    render(
+      <AppsList
+        scans={[]}
+        uploading={false}
+        onOpen={() => {}}
+        onUpload={onUpload}
+        onDelete={() => {}}
+      />,
+    )
 
     const file = new File(['hello'], 'notes.txt', { type: 'text/plain' })
     await userEvent.upload(screen.getByLabelText('Add APK from files'), file, {
@@ -77,5 +109,22 @@ describe('AppsList', () => {
 
     expect(screen.getByText('Only single .apk files are supported.')).toBeInTheDocument()
     expect(onUpload).not.toHaveBeenCalled()
+  })
+
+  it('removes an app through the callback', async () => {
+    const onDelete = vi.fn()
+    render(
+      <AppsList
+        scans={[makeScan({ scan_id: 'to-remove' })]}
+        uploading={false}
+        onOpen={() => {}}
+        onUpload={vi.fn()}
+        onDelete={onDelete}
+      />,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    expect(onDelete).toHaveBeenCalledWith('to-remove')
   })
 })

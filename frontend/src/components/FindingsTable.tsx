@@ -2,7 +2,25 @@ import { useState } from 'react'
 import { FileText, Search } from 'lucide-react'
 
 import { SEVERITIES, SeverityChip } from '@/components/SeverityChip'
+import type { DiffStatus } from '@/lib/diff'
 import type { Finding } from '@/lib/api'
+
+const diffStyles: Record<DiffStatus, string> = {
+  New: 'border-green-300 bg-green-100 text-green-700',
+  Changed: 'border-amber-300 bg-amber-100 text-amber-800',
+  Unchanged: 'border-slate-300 bg-slate-100 text-slate-600',
+}
+
+export function DiffChip({ status }: { status: DiffStatus | undefined }) {
+  if (!status) {
+    return <span className="text-xs text-muted-foreground">-</span>
+  }
+  return (
+    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${diffStyles[status]}`}>
+      {status}
+    </span>
+  )
+}
 
 interface FindingsTableProps {
   findings: Finding[]
@@ -11,6 +29,7 @@ interface FindingsTableProps {
   onSeverityChange: (severity: string) => void
   onExport: () => void
   exportDisabled: boolean
+  diff?: Record<number, DiffStatus>
 }
 
 export function FindingsTable({
@@ -20,6 +39,7 @@ export function FindingsTable({
   onSeverityChange,
   onExport,
   exportDisabled,
+  diff = {},
 }: FindingsTableProps) {
   const [search, setSearch] = useState('')
 
@@ -92,6 +112,7 @@ export function FindingsTable({
             <thead className="text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Severity</th>
+                <th className="py-2 pr-3">Diff</th>
                 <th className="py-2 pr-3">Finding</th>
                 <th className="py-2 pr-3">Category</th>
                 <th className="py-2 pr-3">Confidence</th>
@@ -104,6 +125,9 @@ export function FindingsTable({
                 <tr key={finding.id} className="border-t border-border align-top">
                   <td className="py-2 pr-3">
                     <SeverityChip severity={finding.severity} />
+                  </td>
+                  <td className="py-2 pr-3">
+                    <DiffChip status={diff[finding.id]} />
                   </td>
                   <td className="py-2 pr-3">{finding.title}</td>
                   <td className="py-2 pr-3">{finding.category}</td>

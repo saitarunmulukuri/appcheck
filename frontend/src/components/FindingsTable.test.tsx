@@ -89,4 +89,12 @@ describe('FindingsTable', () => {
 
     expect(onExport).toHaveBeenCalled()
   })
+
+  it('shows the diff chip for compared findings', () => {
+    renderTable({ diff: { 1: 'New', 2: 'Unchanged' } })
+
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('New')).toBeInTheDocument()
+    expect(within(table).getByText('Unchanged')).toBeInTheDocument()
+  })
 })

@@ -1,0 +1,172 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from redis.exceptions import RedisError
+from rq import Queue
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.database.session import get_db
+from app.models.evidence import EvidenceImport, Transaction
+from app.schemas.evidence import (
+    CustodyEventResponse,
+    EvidenceListResponse,
+    EvidenceResponse,
+    TransactionListResponse,
+    TransactionResponse,
+)
+from app.services import evidence_service
+from app.services.evidence_service import DuplicateEvidenceError, EvidenceValidationError
+from app.workers.evidence_worker import parse_evidence
+from app.workers.queue import get_queue
+
+router = APIRouter(tags=["evidence"])
+
+PARSE_JOB_TIMEOUT_SECONDS = 1800
+
+
+@router.post(
+    "",
+    response_model=EvidenceResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Import a CSV transaction statement",
+)
+def import_evidence(
+    file: Annotated[UploadFile, File()],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    queue: Annotated[Queue, Depends(get_queue)],
+) -> EvidenceResponse:
+    """Store the statement with its SHA-256 and custody entry, then queue parsing."""
+    try:
+        evidence = evidence_service.create_import(db, settings, file.filename, file.file)
+    except EvidenceValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except DuplicateEvidenceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": "This statement was already imported",
+                "evidence_id": exc.evidence.id,
+            },
+        ) from exc
+
+    try:
+        queue.enqueue(
+            parse_evidence,
+            evidence.id,
+            job_id=evidence.id,
+            job_timeout=PARSE_JOB_TIMEOUT_SECONDS,
+        )
+    except (RedisError, OSError) as exc:
+        evidence.status = "Failed"
+        evidence.error = "The statement could not be queued"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The scan queue is unavailable",
+        ) from exc
+
+    return EvidenceResponse.from_import(evidence)
+
+
+@router.get("", response_model=EvidenceListResponse, summary="List imported statements")
+def list_evidence(
+    db: Annotated[Session, Depends(get_db)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> EvidenceListResponse:
+    """Return one page of imports, newest first."""
+    total = db.scalar(select(func.count()).select_from(EvidenceImport)) or 0
+    items = db.scalars(
+        select(EvidenceImport)
+        .order_by(EvidenceImport.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return EvidenceListResponse(
+        items=[EvidenceResponse.from_import(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/{evidence_id}", response_model=EvidenceResponse, summary="Get an import")
+def read_evidence(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> EvidenceResponse:
+    evidence = evidence_service.get_import(db, evidence_id)
+    if evidence is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    return EvidenceResponse.from_import(evidence)
+
+
+@router.get(
+    "/{evidence_id}/custody",
+    response_model=list[CustodyEventResponse],
+    summary="Chain-of-custody log for an import",
+)
+def read_custody(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[CustodyEventResponse]:
+    if evidence_service.get_import(db, evidence_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    return [
+        CustodyEventResponse.from_event(event)
+        for event in evidence_service.list_custody(db, evidence_id)
+    ]
+
+
+@router.get(
+    "/{evidence_id}/transactions",
+    response_model=TransactionListResponse,
+    summary="List parsed transactions with filters",
+)
+def read_transactions(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    direction: Annotated[str | None, Query(pattern="^(debit|credit)$")] = None,
+    counterparty: Annotated[str | None, Query(max_length=100)] = None,
+    min_amount: Annotated[int | None, Query(ge=0, description="Minimum amount in paise")] = None,
+    max_amount: Annotated[int | None, Query(ge=0, description="Maximum amount in paise")] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 20,
+) -> TransactionListResponse:
+    """Return one page of transactions, oldest first."""
+    if evidence_service.get_import(db, evidence_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+
+    query = select(Transaction).where(Transaction.evidence_id == evidence_id)
+    count_query = (
+        select(func.count()).select_from(Transaction).where(Transaction.evidence_id == evidence_id)
+    )
+    if direction is not None:
+        query = query.where(Transaction.direction == direction)
+        count_query = count_query.where(Transaction.direction == direction)
+    if counterparty:
+        pattern = f"%{counterparty.lower()}%"
+        query = query.where(func.lower(Transaction.counterparty).like(pattern))
+        count_query = count_query.where(func.lower(Transaction.counterparty).like(pattern))
+    if min_amount is not None:
+        query = query.where(Transaction.amount_minor >= min_amount)
+        count_query = count_query.where(Transaction.amount_minor >= min_amount)
+    if max_amount is not None:
+        query = query.where(Transaction.amount_minor <= max_amount)
+        count_query = count_query.where(Transaction.amount_minor <= max_amount)
+
+    total = db.scalar(count_query) or 0
+    items = db.scalars(
+        query.order_by(Transaction.occurred_date, Transaction.row_number)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return TransactionListResponse(
+        items=[TransactionResponse.from_transaction(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )

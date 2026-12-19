@@ -61,6 +61,56 @@ export interface PublicConfig {
   max_apk_size_bytes: number
 }
 
+export interface Evidence {
+  id: string
+  sha256: string
+  original_filename: string
+  content_type: string
+  size_bytes: number
+  status: string
+  error: string | null
+  row_count: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EvidenceList {
+  items: Evidence[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface CustodyEvent {
+  id: number
+  action: string
+  actor: string
+  detail: string | null
+  created_at: string
+}
+
+export interface Transaction {
+  id: number
+  occurred_date: string
+  occurred_time: string | null
+  source_app: string
+  counterparty: string
+  direction: string
+  amount_minor: number
+  currency: string
+  upi_reference: string | null
+  status_text: string | null
+  row_number: number
+  parse_confidence: string
+}
+
+export interface TransactionList {
+  items: Transaction[]
+  total: number
+  page: number
+  page_size: number
+}
+
 // Same origin in development: Vite proxies /api and /health to the backend.
 const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
@@ -93,6 +143,65 @@ export function getSummary(scanId: string): Promise<Summary> {
 
 export function getConfig(): Promise<PublicConfig> {
   return request('/api/v1/config')
+}
+
+export async function deleteScan(scanId: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/scans/${scanId}`, { method: 'DELETE' })
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`)
+  }
+}
+
+export function listEvidence(): Promise<EvidenceList> {
+  return request('/api/v1/evidence?page_size=50')
+}
+
+export function importStatement(file: File): Promise<Evidence> {
+  const form = new FormData()
+  form.append('file', file)
+  return request('/api/v1/evidence', { method: 'POST', body: form })
+}
+
+export function getCustody(evidenceId: string): Promise<CustodyEvent[]> {
+  return request(`/api/v1/evidence/${evidenceId}/custody`)
+}
+
+export interface TransactionFilters {
+  direction?: string
+  counterparty?: string
+  minAmountMinor?: number
+  maxAmountMinor?: number
+  page?: number
+}
+
+export function getTransactions(
+  evidenceId: string,
+  filters: TransactionFilters = {},
+): Promise<TransactionList> {
+  const params = new URLSearchParams({ page_size: '100' })
+  if (filters.direction) {
+    params.set('direction', filters.direction)
+  }
+  if (filters.counterparty) {
+    params.set('counterparty', filters.counterparty)
+  }
+  if (filters.minAmountMinor !== undefined) {
+    params.set('min_amount', String(filters.minAmountMinor))
+  }
+  if (filters.maxAmountMinor !== undefined) {
+    params.set('max_amount', String(filters.maxAmountMinor))
+  }
+  if (filters.page !== undefined) {
+    params.set('page', String(filters.page))
+  }
+  return request(`/api/v1/evidence/${evidenceId}/transactions?${params.toString()}`)
+}
+
+export function formatAmount(amountMinor: number): string {
+  return (amountMinor / 100).toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+  })
 }
 
 export function getFindings(scanId: string, severity?: string): Promise<FindingList> {

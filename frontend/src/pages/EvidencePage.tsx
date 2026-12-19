@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
+
+import { StatusBadge } from '@/components/StatusBadge'
+import {
+  type CustodyEvent,
+  type Evidence,
+  type Transaction,
+  formatAmount,
+  getCustody,
+  getTransactions,
+  importStatement,
+  listEvidence,
+} from '@/lib/api'
+
+const ACTIVE_STATUSES = new Set(['Queued', 'Parsing'])
+
+export function EvidencePage() {
+  const [imports, setImports] = useState<Evidence[]>([])
+  const [selected, setSelected] = useState<Evidence | null>(null)
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [total, setTotal] = useState(0)
+  const [custody, setCustody] = useState<CustodyEvent[]>([])
+  const [direction, setDirection] = useState('')
+  const [counterparty, setCounterparty] = useState('')
+  const [minRupees, setMinRupees] = useState('')
+  const [error, setError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const refreshImports = useCallback(async () => {
+    try {
+      setImports((await listEvidence()).items)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load imports')
+    }
+  }, [])
+
+  const loadTransactions = useCallback(
+    async (
+      evidenceId: string,
+      filters: { direction: string; counterparty: string; minRupees: string },
+    ) => {
+      try {
+        const minAmountMinor = filters.minRupees
+          ? Math.round(Number(filters.minRupees) * 100)
+          : undefined
+        const page = await getTransactions(evidenceId, {
+          direction: filters.direction || undefined,
+          counterparty: filters.counterparty || undefined,
+          minAmountMinor:
+            minAmountMinor !== undefined && Number.isFinite(minAmountMinor)
+              ? minAmountMinor
+              : undefined,
+        })
+        setTransactions(page.items)
+        setTotal(page.total)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not load transactions')
+      }
+    },
+    [],
+  )
+
+  useEffect(() => {
+    void refreshImports()
+  }, [refreshImports])
+
+  useEffect(() => {
+    if (!selected) {
+      return
+    }
+    let cancelled = false
+    const load = async () => {
+      try {
+        const page = await getTransactions(selected.id, {
+          direction: direction || undefined,
+          counterparty: counterparty || undefined,
+        })
+        const events = await getCustody(selected.id)
+        if (!cancelled) {
+          setTransactions(page.items)
+          setTotal(page.total)
+          setCustody(events)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Could not load the import')
+        }
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => {
+      if (ACTIVE_STATUSES.has(selected.status)) {
+        void load()
+        void refreshImports()
+      }
+    }, 3000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [selected, direction, counterparty, refreshImports])
+
+  const onUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) {
+      return
+    }
+    setError('')
+    setUploading(true)
+    try {
+      const evidence = await importStatement(file)
+      await refreshImports()
+      setSelected(evidence)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Import failed')
+    } finally {
+      setUploading(false)
+      if (fileInput.current) {
+        fileInput.current.value = ''
+      }
+    }
+  }
+
+  const onSelect = async (evidence: Evidence) => {
+    setSelected(evidence)
+    setDirection('')
+    setCounterparty('')
+    setMinRupees('')
+    await loadTransactions(evidence.id, { direction: '', counterparty: '', minRupees: '' })
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+        <h2 className="mb-3 text-lg font-semibold">Find transaction details</h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Import a statement exported from your payment app or bank (CSV). The file is hashed and
+          recorded in the custody log; you can only analyse what you are authorised to.
+        </p>
+        <label className="block">
+          <span className="mb-2 block text-sm font-medium">Statement file (.csv)</span>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".csv"
+            aria-label="Statement file"
+            onChange={(event) => void onUpload(event)}
+            className="block w-full text-sm text-muted-foreground file:mr-3 file:min-h-11 file:rounded-md file:border file:border-border file:bg-secondary file:px-4 file:text-sm file:text-secondary-foreground"
+          />
+        </label>
+        {uploading ? <p className="mt-3 text-sm text-muted-foreground">Importing...</p> : null}
+        {error ? <p className="mt-3 break-words text-sm text-destructive">{error}</p> : null}
+      </section>
+
+      <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+        <h2 className="mb-3 text-lg font-semibold">Imported statements</h2>
+        {imports.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No statements imported yet.</p>
+        ) : (
+          <ul className="space-y-3">
+            {imports.map((item) => (
+              <li key={item.id} className="rounded-xl border border-border p-4">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <StatusBadge status={item.status} />
+                  <span className="text-xs text-muted-foreground">{item.row_count ?? 0} rows</span>
+                </div>
+                <p className="break-words font-medium">{item.original_filename}</p>
+                <p className="break-all font-mono text-xs text-muted-foreground">
+                  sha256 {item.sha256.slice(0, 24)}...
+                </p>
+                <button
+                  onClick={() => void onSelect(item)}
+                  className="mt-2 min-h-11 rounded-md border border-border px-4 text-xs"
+                >
+                  Open transactions
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {selected ? (
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+          <h2 className="mb-3 text-lg font-semibold">
+            Transactions ({total}) - {selected.original_filename}
+          </h2>
+
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">Direction</span>
+              <select
+                value={direction}
+                onChange={(event) => setDirection(event.target.value)}
+                aria-label="Direction"
+                className="min-h-11 w-full rounded-md border border-border bg-background px-3"
+              >
+                <option value="">All</option>
+                <option value="debit">Debit</option>
+                <option value="credit">Credit</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">Counterparty contains</span>
+              <input
+                value={counterparty}
+                onChange={(event) => setCounterparty(event.target.value)}
+                aria-label="Counterparty"
+                className="min-h-11 w-full rounded-md border border-border bg-background px-3"
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block text-muted-foreground">Minimum amount (₹)</span>
+              <input
+                value={minRupees}
+                onChange={(event) => setMinRupees(event.target.value)}
+                inputMode="decimal"
+                aria-label="Minimum amount"
+                className="min-h-11 w-full rounded-md border border-border bg-background px-3"
+              />
+            </label>
+          </div>
+
+          {transactions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No transactions match.</p>
+          ) : (
+            <ul className="space-y-3">
+              {transactions.map((transaction) => (
+                <li key={transaction.id} className="rounded-xl border border-border p-4">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{transaction.counterparty || 'unknown'}</span>
+                    <span className="font-mono">{formatAmount(transaction.amount_minor)}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {transaction.occurred_date}
+                    {transaction.occurred_time ? ` ${transaction.occurred_time}` : ''} ·{' '}
+                    {transaction.direction} · {transaction.source_app} · confidence{' '}
+                    {transaction.parse_confidence}
+                  </p>
+                  {transaction.upi_reference ? (
+                    <p className="break-all font-mono text-xs text-muted-foreground">
+                      ref {transaction.upi_reference}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mt-6">
+            <h3 className="mb-2 text-sm font-semibold">Chain of custody</h3>
+            <ol className="space-y-1 text-xs text-muted-foreground">
+              {custody.map((event) => (
+                <li key={event.id}>
+                  {event.created_at} - <span className="font-medium">{event.action}</span> by{' '}
+                  {event.actor}
+                  {event.detail ? ` - ${event.detail}` : ''}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  )
+}

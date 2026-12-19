@@ -1,4 +1,6 @@
+import { DiffChip } from '@/components/FindingsTable'
 import { SEVERITIES, SeverityChip, SeverityTile } from '@/components/SeverityChip'
+import type { DiffStatus } from '@/lib/diff'
 import type { Finding } from '@/lib/api'
 
 const riskStyles: Record<string, string> = {
@@ -13,6 +15,7 @@ interface ResultsPanelProps {
   findings: Finding[]
   severity: string
   onSeverityChange: (severity: string) => void
+  diff?: Record<number, DiffStatus>
 }
 
 export function ResultsPanel({
@@ -21,6 +24,7 @@ export function ResultsPanel({
   findings,
   severity,
   onSeverityChange,
+  diff = {},
 }: ResultsPanelProps) {
   return (
     <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
@@ -74,6 +78,7 @@ export function ResultsPanel({
             <li key={finding.id} className="rounded-xl border border-border p-4">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <SeverityChip severity={finding.severity} />
+                <DiffChip status={diff[finding.id]} />
                 <span className="text-xs text-muted-foreground">
                   {finding.category} · confidence {finding.confidence}
                 </span>

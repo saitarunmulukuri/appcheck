@@ -69,13 +69,23 @@ Status: partly done
 
 ## P1 - Mobile Apps list with "Add from files"
 
-Status: complete; awaiting phone test
+Status: complete; tagged `demo-ready`
 
 - [x] `AppsList` component with grouped apps and an "Add from files" Android-friendly
       file picker
 - [x] "apps" tab in the UI
 - [x] 4 component tests; frontend lint, format, typecheck, tests and build pass
-- [x] Tagged `demo-ready`
+
+## Item C - remove APKs, clean home, diff column, transaction import
+
+Status: complete
+
+- [x] Remove/Delete buttons for scans (Apps and Scans views)
+- [x] Dashboard no longer auto-selects scans; stat cards removed from home
+- [x] Diff column (New / Changed / Unchanged vs the previous scan of the same app)
+- [x] Evidence tab: CSV import, custody log, transactions with filters
+- [x] Backend models + migration 0004 for evidence, custody and transactions
+- [x] 90 backend tests, 23 frontend tests, all checks green
 
 NEXT: P2
 

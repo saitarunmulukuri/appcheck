@@ -86,6 +86,7 @@ def settings(tmp_path) -> Settings:
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         upload_dir=str(tmp_path / "uploads"),
         reports_dir=str(tmp_path / "reports"),
+        evidence_dir=str(tmp_path / "evidence"),
         redis_url="redis://localhost:6379/0",
         mobsf_api_key="test-only-key",
     )

@@ -42,9 +42,10 @@ interface AppsListProps {
   uploading: boolean
   onOpen: (scanId: string) => void
   onUpload: (file: File) => Promise<boolean>
+  onDelete: (scanId: string) => void
 }
 
-export function AppsList({ scans, uploading, onOpen, onUpload }: AppsListProps) {
+export function AppsList({ scans, uploading, onOpen, onUpload, onDelete }: AppsListProps) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const apps = groupApps(scans)
@@ -98,17 +99,17 @@ export function AppsList({ scans, uploading, onOpen, onUpload }: AppsListProps) 
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {apps.map((app) => (
-            <li key={app.key}>
+            <li key={app.key} className="rounded-xl border border-border p-4">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <StatusBadge status={app.latest.status} />
+                {app.count > 1 ? (
+                  <span className="text-xs text-muted-foreground">{app.count} scans</span>
+                ) : null}
+              </div>
               <button
                 onClick={() => onOpen(app.latest.scan_id)}
-                className="min-h-11 w-full rounded-xl border border-border p-4 text-left"
+                className="min-h-11 w-full text-left"
               >
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <StatusBadge status={app.latest.status} />
-                  {app.count > 1 ? (
-                    <span className="text-xs text-muted-foreground">{app.count} scans</span>
-                  ) : null}
-                </div>
                 <p className="break-words font-medium">{app.name}</p>
                 <p className="break-all text-xs text-muted-foreground">
                   {app.packageName ?? app.latest.filename}
@@ -117,6 +118,12 @@ export function AppsList({ scans, uploading, onOpen, onUpload }: AppsListProps) 
                   version {app.latest.version_name ?? 'unknown'}
                   {app.latest.version_code !== null ? ` (${app.latest.version_code})` : ''}
                 </p>
+              </button>
+              <button
+                onClick={() => onDelete(app.latest.scan_id)}
+                className="mt-2 min-h-11 rounded-md border border-red-300 px-4 text-xs font-medium text-red-700"
+              >
+                Remove
               </button>
             </li>
           ))}

@@ -22,6 +22,7 @@ services:
       SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-10000}
       UPLOAD_DIR: /data/uploads
       REPORTS_DIR: /data/reports
+      EVIDENCE_DIR: /data/uploads/evidence
     volumes:
       - backend-uploads:/data/uploads
       - backend-reports:/data/reports
@@ -124,6 +125,7 @@ services:
       SQLITE_BUSY_TIMEOUT_MS: ${SQLITE_BUSY_TIMEOUT_MS:-10000}
       UPLOAD_DIR: /data/uploads
       REPORTS_DIR: /data/reports
+      EVIDENCE_DIR: /data/uploads/evidence
     volumes:
       - backend-uploads:/data/uploads
       - backend-reports:/data/reports

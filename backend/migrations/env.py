@@ -5,7 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.database.base import Base
-from app.models import Finding, Scan  # noqa: F401 - registers models on the metadata
+from app.models import CustodyEvent, EvidenceImport, Finding, Scan, Transaction  # noqa: F401
 
 config = context.config
 

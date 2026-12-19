@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     sqlite_busy_timeout_ms: int = Field(default=10000, gt=0)
     upload_dir: str = "./uploads"
     reports_dir: str = "./reports"
+    evidence_dir: str = "./evidence"
     redis_url: str = "redis://localhost:6379/0"
     mobsf_base_url: str = "http://mobsf:8000"
     mobsf_api_key: SecretStr = SecretStr("")
