@@ -134,3 +134,29 @@ def test_parse_failure_marks_failed(
         assert evidence.error is not None
     custody = client.get(f"/api/v1/evidence/{body['id']}/custody").json()
     assert [event["action"] for event in custody] == ["imported", "parse_failed"]
+
+
+def test_delete_removes_import_and_transactions_but_keeps_custody(
+    client: TestClient,
+    queue,
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+) -> None:
+    from sqlalchemy import func, select
+
+    from app.models.evidence import Transaction
+
+    body = upload(client).json()
+    run_parse(monkeypatch, session_factory, settings, body["id"])
+
+    response = client.delete(f"/api/v1/evidence/{body['id']}")
+
+    assert response.status_code == 204
+    assert client.get(f"/api/v1/evidence/{body['id']}").status_code == 404
+    assert client.get(f"/api/v1/evidence/{body['id']}/transactions").status_code == 404
+    with session_factory() as session:
+        assert session.scalar(select(func.count()).select_from(Transaction)) == 0
+    assert not (Path(settings.evidence_dir) / f"{body['sha256']}.csv").exists()
+    custody = client.get(f"/api/v1/evidence/{body['id']}/custody").json()
+    assert [event["action"] for event in custody] == ["imported", "parsed", "deleted"]

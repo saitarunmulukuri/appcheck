@@ -84,6 +84,11 @@ export function ResultsPanel({
                 </span>
               </div>
               <p className="break-words font-medium">{finding.title}</p>
+              {finding.masvs_category ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  MASVS: {finding.masvs_category}
+                </p>
+              ) : null}
               {finding.file_path ? (
                 <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
                   {finding.file_path}

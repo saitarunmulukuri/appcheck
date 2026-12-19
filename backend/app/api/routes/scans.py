@@ -14,6 +14,8 @@ from app.database.session import get_db
 from app.models.finding import Finding
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
+from app.rules.assessment import assess_payment_rules, masvs_coverage
+from app.schemas.assessment import PaymentAssessmentResponse, PaymentRuleResultResponse
 from app.schemas.finding import FindingListResponse, FindingResponse
 from app.schemas.scan import ScanListResponse, ScanResponse, ScanSummaryResponse, TriggeringFinding
 from app.services import apk_validation, scan_service, storage
@@ -176,6 +178,42 @@ def read_summary(
             TriggeringFinding(id=f.id, severity=f.severity, title=f.title)
             for f in assessment.triggering_findings
         ],
+    )
+
+
+@router.get(
+    "/{scan_id}/assessment",
+    response_model=PaymentAssessmentResponse,
+    summary="Payment-application assessment and MASVS coverage",
+)
+def read_assessment(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> PaymentAssessmentResponse:
+    """Evaluate the documented payment rules against a scan's findings."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+    findings = db.scalars(select(Finding).where(Finding.scan_id == scan_id)).all()
+    results = assess_payment_rules(findings)
+    return PaymentAssessmentResponse(
+        scan_id=scan_id,
+        label="indicative assessment",
+        rules=[
+            PaymentRuleResultResponse(
+                id=result.rule.id,
+                title=result.rule.title,
+                masvs=result.rule.masvs,
+                support=result.rule.support,
+                status=result.status,
+                finding_ids=result.finding_ids,
+            )
+            for result in results
+        ],
+        masvs_coverage=masvs_coverage(findings),
     )
 
 

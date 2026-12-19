@@ -129,7 +129,12 @@ export function FindingsTable({
                   <td className="py-2 pr-3">
                     <DiffChip status={diff[finding.id]} />
                   </td>
-                  <td className="py-2 pr-3">{finding.title}</td>
+                  <td className="py-2 pr-3">
+                    <p>{finding.title}</p>
+                    {finding.masvs_category ? (
+                      <p className="text-xs text-muted-foreground">{finding.masvs_category}</p>
+                    ) : null}
+                  </td>
                   <td className="py-2 pr-3">{finding.category}</td>
                   <td className="py-2 pr-3">{finding.confidence}</td>
                   <td className="max-w-48 break-all py-2 pr-3 font-mono text-xs">

@@ -1,9 +1,10 @@
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from redis.exceptions import RedisError
 from rq import Queue
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -113,12 +114,39 @@ def read_custody(
     evidence_id: str,
     db: Annotated[Session, Depends(get_db)],
 ) -> list[CustodyEventResponse]:
-    if evidence_service.get_import(db, evidence_id) is None:
+    """Return the custody trail; it stays readable after an import is deleted."""
+    events = evidence_service.list_custody(db, evidence_id)
+    if evidence_service.get_import(db, evidence_id) is None and not events:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
-    return [
-        CustodyEventResponse.from_event(event)
-        for event in evidence_service.list_custody(db, evidence_id)
-    ]
+    return [CustodyEventResponse.from_event(event) for event in events]
+
+
+@router.delete(
+    "/{evidence_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete an import and its transactions (custody is kept)",
+)
+def delete_evidence(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    """Remove the import, its transactions and stored file; custody stays."""
+    evidence = evidence_service.get_import(db, evidence_id)
+    if evidence is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    sha256 = evidence.sha256
+    db.execute(delete(Transaction).where(Transaction.evidence_id == evidence_id))
+    evidence_service.add_custody(
+        db,
+        evidence_id,
+        "deleted",
+        "transactions and stored statement removed; custody history kept",
+    )
+    db.delete(evidence)
+    db.commit()
+    (Path(settings.evidence_dir) / f"{sha256}.csv").unlink(missing_ok=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

@@ -6,6 +6,7 @@ import {
   type CustodyEvent,
   type Evidence,
   type Transaction,
+  deleteEvidence,
   formatAmount,
   getCustody,
   getTransactions,
@@ -112,6 +113,24 @@ export function EvidencePage() {
     }
   }
 
+  const onRemove = async (id: string) => {
+    if (!window.confirm('Remove this import and its transactions? The custody log is kept.')) {
+      return
+    }
+    try {
+      await deleteEvidence(id)
+      if (selected?.id === id) {
+        setSelected(null)
+        setTransactions([])
+        setTotal(0)
+        setCustody([])
+      }
+      await refreshImports()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove the import')
+    }
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
@@ -156,6 +175,12 @@ export function EvidencePage() {
                   className="mt-2 min-h-11 rounded-md border border-border px-4 text-xs"
                 >
                   Open transactions
+                </button>
+                <button
+                  onClick={() => void onRemove(item.id)}
+                  className="ml-2 mt-2 min-h-11 rounded-md border border-red-300 px-4 text-xs font-medium text-red-700"
+                >
+                  Remove
                 </button>
               </li>
             ))}

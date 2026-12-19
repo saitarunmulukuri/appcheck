@@ -87,7 +87,21 @@ Status: complete
 - [x] Backend models + migration 0004 for evidence, custody and transactions
 - [x] 90 backend tests, 23 frontend tests, all checks green
 
-NEXT: P2
+NEXT: P3
+
+## P2 - Payment rules and MASVS mapping
+
+Status: complete
+
+- [x] 12 payment rules with MASVS-v2 categories and support levels
+- [x] `GET /api/v1/scans/{id}/assessment` (indicative), MASVS coverage
+- [x] MASVS shown in the findings table and cards
+- [x] Evidence delete endpoint (custody kept) + UI Remove; demo import removed
+- [x] APK download link (`public/PayShield-debug.apk`)
+- [x] Frontend deployed to Vercel (deployment protection disabled)
+- [x] 96 backend tests, 23 frontend tests, all checks green
+
+NEXT: P3
 
 ## Practice APKs
 

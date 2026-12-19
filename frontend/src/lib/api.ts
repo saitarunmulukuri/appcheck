@@ -152,6 +152,15 @@ export async function deleteScan(scanId: string): Promise<void> {
   }
 }
 
+export async function deleteEvidence(evidenceId: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/evidence/${evidenceId}`, {
+    method: 'DELETE',
+  })
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`)
+  }
+}
+
 export function listEvidence(): Promise<EvidenceList> {
   return request('/api/v1/evidence?page_size=50')
 }
