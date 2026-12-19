@@ -112,6 +112,30 @@ Status: complete; awaiting review
 
 NEXT: B2
 
+## B2 - Correlation engine
+
+Status: complete; live proof confirmed
+
+- [x] Migration 0006 (`transaction_links`), exact-reference High and
+      amount-window possible Medium matches, cross-source only, idempotent
+- [x] `POST /evidence/{id}/correlate`, `GET /transactions/{id}/matches`
+- [x] 104 backend tests; live proof appended to `docs/phase-reports/B2.md`
+
+## B3 - Fraud indicator rules
+
+Status: complete (backend verified); frontend test/build blocked by host memory
+
+- [x] Migration 0007: `rule_settings` (with stored recommendation per rule),
+      `fraud_flags`
+- [x] Six documented, togglable rules; flags rebuilt idempotently per import
+- [x] `GET /evidence/{id}/flags`, `GET /rules`, `PATCH /rules/{id}`
+- [x] UI shows flags with confidence, evidence and recommendation
+- [x] Wording grep: no "confirmed fraud" claims in code or UI
+- [x] 113 backend tests
+- [ ] Frontend Vitest/build re-run once host memory frees (see BLOCKERS.md)
+
+NEXT: B4
+
 ## Practice APKs
 
 Target directory: `D:\authorised-apks`

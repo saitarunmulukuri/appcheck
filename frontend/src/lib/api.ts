@@ -120,6 +120,17 @@ export interface TransactionList {
   page_size: number
 }
 
+export interface FraudFlag {
+  id: number
+  rule_id: string
+  rule_title: string
+  recommendation: string
+  confidence: string
+  evidence: string | null
+  status: string
+  transaction: Transaction
+}
+
 // Same origin in development: Vite proxies /api and /health to the backend.
 const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
@@ -224,6 +235,10 @@ export function formatAmount(amountMinor: number): string {
 
 export function getTransactionDetail(transactionId: number): Promise<TransactionDetail> {
   return request(`/api/v1/transactions/${transactionId}`)
+}
+
+export function getFlags(evidenceId: string): Promise<FraudFlag[]> {
+  return request(`/api/v1/evidence/${evidenceId}/flags`)
 }
 
 export function getFindings(scanId: string, severity?: string): Promise<FindingList> {

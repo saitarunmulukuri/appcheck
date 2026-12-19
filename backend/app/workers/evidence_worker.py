@@ -8,6 +8,7 @@ from app.database.session import SessionLocal
 from app.models.evidence import EvidenceImport, Transaction
 from app.services.correlation_service import correlate_transactions
 from app.services.evidence_service import add_custody
+from app.services.fraud_rules import evaluate_rules
 from app.services.statement_parsers.csv_parser import parse_statement
 
 
@@ -74,6 +75,7 @@ def parse_evidence(evidence_id: str) -> None:
                 ),
             )
             correlate_transactions(session, evidence_id=evidence_id)
+            evaluate_rules(session, evidence_id)
         except Exception as exc:
             session.rollback()
             failed = session.get(EvidenceImport, evidence_id)

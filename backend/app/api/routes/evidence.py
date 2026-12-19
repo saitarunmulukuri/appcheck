@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models.evidence import EvidenceImport, Transaction
+from app.models.fraud import FraudFlag, RuleSetting
 from app.schemas.evidence import (
     CorrelateResponse,
     CustodyEventResponse,
@@ -18,6 +19,7 @@ from app.schemas.evidence import (
     TransactionListResponse,
     TransactionResponse,
 )
+from app.schemas.fraud import FraudFlagResponse
 from app.services import correlation_service, evidence_service
 from app.services.evidence_service import DuplicateEvidenceError, EvidenceValidationError
 from app.workers.evidence_worker import parse_evidence
@@ -164,6 +166,40 @@ def correlate_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
     created = correlation_service.correlate_transactions(db, evidence_id=evidence_id)
     return CorrelateResponse(links_created=created)
+
+
+@router.get(
+    "/{evidence_id}/flags",
+    response_model=list[FraudFlagResponse],
+    summary="Fraud indicator flags for an import (for review, not accusations)",
+)
+def read_flags(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> list[FraudFlagResponse]:
+    """Return each flag with its rule's stored recommendation and evidence."""
+    if evidence_service.get_import(db, evidence_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    rows = db.execute(
+        select(FraudFlag, RuleSetting, Transaction)
+        .join(RuleSetting, FraudFlag.rule_id == RuleSetting.rule_id)
+        .join(Transaction, FraudFlag.transaction_id == Transaction.id)
+        .where(Transaction.evidence_id == evidence_id)
+        .order_by(FraudFlag.id)
+    ).all()
+    return [
+        FraudFlagResponse(
+            id=flag.id,
+            rule_id=flag.rule_id,
+            rule_title=setting.title,
+            recommendation=setting.recommendation,
+            confidence=flag.confidence,
+            evidence=flag.evidence,
+            status=flag.status,
+            transaction=TransactionResponse.from_transaction(transaction),
+        )
+        for flag, setting, transaction in rows
+    ]
 
 
 @router.get(

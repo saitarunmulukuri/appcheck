@@ -9,6 +9,8 @@ from app.models import (  # noqa: F401
     CustodyEvent,
     EvidenceImport,
     Finding,
+    FraudFlag,
+    RuleSetting,
     Scan,
     Transaction,
     TransactionLink,

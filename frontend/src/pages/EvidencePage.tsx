@@ -6,10 +6,12 @@ import { TransactionDetailPage } from '@/pages/TransactionDetailPage'
 import {
   type CustodyEvent,
   type Evidence,
+  type FraudFlag,
   type Transaction,
   deleteEvidence,
   formatAmount,
   getCustody,
+  getFlags,
   getTransactions,
   importStatement,
   listEvidence,
@@ -34,6 +36,7 @@ export function EvidencePage() {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [total, setTotal] = useState(0)
   const [custody, setCustody] = useState<CustodyEvent[]>([])
+  const [flags, setFlags] = useState<FraudFlag[]>([])
   const [direction, setDirection] = useState('')
   const [counterparty, setCounterparty] = useState('')
   const [minRupees, setMinRupees] = useState('')
@@ -67,10 +70,12 @@ export function EvidencePage() {
           minAmountMinor: rupeesToMinor(minRupees),
         })
         const events = await getCustody(selected.id)
+        const flagRows = await getFlags(selected.id)
         if (!cancelled) {
           setTransactions(page.items)
           setTotal(page.total)
           setCustody(events)
+          setFlags(flagRows)
         }
       } catch (err) {
         if (!cancelled) {
@@ -278,6 +283,39 @@ export function EvidencePage() {
                   ))}
                 </ul>
               )}
+
+              <div className="mt-6">
+                <h3 className="mb-2 text-sm font-semibold">Fraud indicators (for review)</h3>
+                {flags.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No indicators raised.</p>
+                ) : (
+                  <ul className="space-y-3">
+                    {flags.map((flag) => (
+                      <li
+                        key={flag.id}
+                        className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm"
+                      >
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{flag.rule_title}</span>
+                          <span className="rounded-full border border-amber-300 px-2 py-0.5 text-xs text-amber-800">
+                            {flag.confidence} confidence
+                          </span>
+                          <span className="text-xs text-amber-800">indicator for review</span>
+                        </div>
+                        {flag.evidence ? (
+                          <p className="break-words text-xs text-muted-foreground">
+                            {flag.evidence}
+                          </p>
+                        ) : null}
+                        <p className="mt-1 break-words text-xs">
+                          <span className="font-medium">What to do:</span>{' '}
+                          {flag.recommendation}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
               <div className="mt-6">
                 <h3 className="mb-2 text-sm font-semibold">Chain of custody</h3>
