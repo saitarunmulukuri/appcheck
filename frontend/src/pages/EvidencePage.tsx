@@ -15,6 +15,17 @@ import {
 
 const ACTIVE_STATUSES = new Set(['Queued', 'Parsing'])
 
+function rupeesToMinor(value: string): number | undefined {
+  if (!value.trim()) {
+    return undefined
+  }
+  const rupees = Number(value)
+  if (!Number.isFinite(rupees) || rupees < 0) {
+    return undefined
+  }
+  return Math.round(rupees * 100)
+}
+
 export function EvidencePage() {
   const [imports, setImports] = useState<Evidence[]>([])
   const [selected, setSelected] = useState<Evidence | null>(null)
@@ -36,32 +47,6 @@ export function EvidencePage() {
     }
   }, [])
 
-  const loadTransactions = useCallback(
-    async (
-      evidenceId: string,
-      filters: { direction: string; counterparty: string; minRupees: string },
-    ) => {
-      try {
-        const minAmountMinor = filters.minRupees
-          ? Math.round(Number(filters.minRupees) * 100)
-          : undefined
-        const page = await getTransactions(evidenceId, {
-          direction: filters.direction || undefined,
-          counterparty: filters.counterparty || undefined,
-          minAmountMinor:
-            minAmountMinor !== undefined && Number.isFinite(minAmountMinor)
-              ? minAmountMinor
-              : undefined,
-        })
-        setTransactions(page.items)
-        setTotal(page.total)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load transactions')
-      }
-    },
-    [],
-  )
-
   useEffect(() => {
     void refreshImports()
   }, [refreshImports])
@@ -76,6 +61,7 @@ export function EvidencePage() {
         const page = await getTransactions(selected.id, {
           direction: direction || undefined,
           counterparty: counterparty || undefined,
+          minAmountMinor: rupeesToMinor(minRupees),
         })
         const events = await getCustody(selected.id)
         if (!cancelled) {
@@ -100,7 +86,7 @@ export function EvidencePage() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [selected, direction, counterparty, refreshImports])
+  }, [selected, direction, counterparty, minRupees, refreshImports])
 
   const onUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -113,6 +99,9 @@ export function EvidencePage() {
       const evidence = await importStatement(file)
       await refreshImports()
       setSelected(evidence)
+      setDirection('')
+      setCounterparty('')
+      setMinRupees('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed')
     } finally {
@@ -121,14 +110,6 @@ export function EvidencePage() {
         fileInput.current.value = ''
       }
     }
-  }
-
-  const onSelect = async (evidence: Evidence) => {
-    setSelected(evidence)
-    setDirection('')
-    setCounterparty('')
-    setMinRupees('')
-    await loadTransactions(evidence.id, { direction: '', counterparty: '', minRupees: '' })
   }
 
   return (
@@ -171,7 +152,7 @@ export function EvidencePage() {
                   sha256 {item.sha256.slice(0, 24)}...
                 </p>
                 <button
-                  onClick={() => void onSelect(item)}
+                  onClick={() => setSelected(item)}
                   className="mt-2 min-h-11 rounded-md border border-border px-4 text-xs"
                 >
                   Open transactions
@@ -187,6 +168,11 @@ export function EvidencePage() {
           <h2 className="mb-3 text-lg font-semibold">
             Transactions ({total}) - {selected.original_filename}
           </h2>
+          {selected.status !== 'Completed' ? (
+            <p className="mb-3 text-sm text-muted-foreground">
+              Transactions appear after parsing finishes (status: {selected.status}).
+            </p>
+          ) : null}
 
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
             <label className="text-sm">
@@ -224,7 +210,9 @@ export function EvidencePage() {
           </div>
 
           {transactions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No transactions match.</p>
+            <p className="text-sm text-muted-foreground">
+              {selected.status === 'Completed' ? 'No transactions match.' : 'No transactions yet.'}
+            </p>
           ) : (
             <ul className="space-y-3">
               {transactions.map((transaction) => (

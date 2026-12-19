@@ -35,6 +35,30 @@ Warnings: there is no login yet, so anyone on the network can use the page while
 runs - use your own hotspot or a trusted network and stop the dev server afterwards.
 Upload only APKs you are authorised to analyse. Keep the PC awake and Docker running.
 
+## Android APK (Capacitor)
+
+The frontend is wrapped with Capacitor (`frontend/capacitor.config.ts`, app id
+`com.payshield.app`). The Android project lives in `frontend/android/`.
+
+```powershell
+cd frontend
+npm run build
+npx cap sync android
+cd android
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.16.8-hotspot"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat assembleDebug --no-daemon
+```
+
+The APK is written to `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+Install it with `adb install -r app-debug.apk` on a connected phone.
+
+Important limitation: the bundled APK has no Vite proxy, so `/api` calls inside the
+WebView cannot reach the backend, which binds `127.0.0.1:8000` only by design. For a
+working phone demo, either set `VITE_API_BASE` to a reachable backend before building,
+or uncomment the `server.url` block in `capacitor.config.ts` to load the Vite dev
+server (which proxies the API) - the phone must be on the same network as the PC.
+
 ## Screens to screenshot for the presentation
 
 1. **Upload** - the "Upload APK for Analysis" card with the dashed drop area, a chosen
