@@ -11,13 +11,14 @@ from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models.evidence import EvidenceImport, Transaction
 from app.schemas.evidence import (
+    CorrelateResponse,
     CustodyEventResponse,
     EvidenceListResponse,
     EvidenceResponse,
     TransactionListResponse,
     TransactionResponse,
 )
-from app.services import evidence_service
+from app.services import correlation_service, evidence_service
 from app.services.evidence_service import DuplicateEvidenceError, EvidenceValidationError
 from app.workers.evidence_worker import parse_evidence
 from app.workers.queue import get_queue
@@ -147,6 +148,22 @@ def delete_evidence(
     db.commit()
     (Path(settings.evidence_dir) / f"{sha256}.csv").unlink(missing_ok=True)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{evidence_id}/correlate",
+    response_model=CorrelateResponse,
+    summary="Correlate an import's transactions with other sources",
+)
+def correlate_evidence(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> CorrelateResponse:
+    """Link matching transactions across sources; safe to re-run."""
+    if evidence_service.get_import(db, evidence_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    created = correlation_service.correlate_transactions(db, evidence_id=evidence_id)
+    return CorrelateResponse(links_created=created)
 
 
 @router.get(

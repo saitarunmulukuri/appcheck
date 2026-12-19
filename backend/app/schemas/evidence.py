@@ -109,3 +109,14 @@ class TransactionListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class TransactionMatchResponse(BaseModel):
+    link_id: int
+    match_type: str
+    confidence: str
+    transaction: TransactionResponse
+
+
+class CorrelateResponse(BaseModel):
+    links_created: int

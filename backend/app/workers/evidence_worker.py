@@ -6,6 +6,7 @@ from sqlalchemy import delete
 from app.core.config import get_settings
 from app.database.session import SessionLocal
 from app.models.evidence import EvidenceImport, Transaction
+from app.services.correlation_service import correlate_transactions
 from app.services.evidence_service import add_custody
 from app.services.statement_parsers.csv_parser import parse_statement
 
@@ -72,6 +73,7 @@ def parse_evidence(evidence_id: str) -> None:
                     f"source={result.detected_source}"
                 ),
             )
+            correlate_transactions(session, evidence_id=evidence_id)
         except Exception as exc:
             session.rollback()
             failed = session.get(EvidenceImport, evidence_id)
