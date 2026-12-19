@@ -40,24 +40,35 @@ Upload only APKs you are authorised to analyse. Keep the PC awake and Docker run
 The frontend is wrapped with Capacitor (`frontend/capacitor.config.ts`, app id
 `com.payshield.app`). The Android project lives in `frontend/android/`.
 
+### Local-only demo over USB (no tunnel, no Vercel)
+
+The committed `capacitor.config.ts` points the WebView at `http://localhost:5173`
+(`server.url`, cleartext) and relies on `adb reverse`, so the phone and PC need no
+shared Wi-Fi and no IP address:
+
 ```powershell
+# 1. Phone connected by USB with USB debugging enabled
+adb devices                      # must list your phone
+adb reverse tcp:5173 tcp:5173     # phone's localhost:5173 -> PC dev server
+
+# 2. Dev server running on the PC (proxies /api to the backend)
+npm --prefix frontend run dev -- --host
+
+# 3. Build and install the APK
 cd frontend
-npm run build
 npx cap sync android
 cd android
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.16.8-hotspot"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 .\gradlew.bat assembleDebug --no-daemon
+adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
 The APK is written to `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
-Install it with `adb install -r app-debug.apk` on a connected phone.
+The `adb reverse` mapping lasts until the phone is unplugged or adb restarts.
 
-Important limitation: the bundled APK has no Vite proxy, so `/api` calls inside the
-WebView cannot reach the backend, which binds `127.0.0.1:8000` only by design. For a
-working phone demo, either set `VITE_API_BASE` to a reachable backend before building,
-or uncomment the `server.url` block in `capacitor.config.ts` to load the Vite dev
-server (which proxies the API) - the phone must be on the same network as the PC.
+Important: the bundled APK has no Vite proxy, so without `adb reverse` (or a
+`VITE_API_BASE` pointing at a reachable backend) its `/api` calls cannot work.
 
 ## Screens to screenshot for the presentation
 

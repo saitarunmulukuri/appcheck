@@ -1,5 +1,19 @@
 # Blockers
 
+## 2026-12-20 - Gradle APK rebuild blocked by host memory
+
+- Where: `frontend/android` -> `.\gradlew.bat assembleDebug --no-daemon`.
+- Symptom: "Unable to start the daemon process ... insufficient memory for the
+  Java Runtime Environment ... The paging file is too small".
+- Environment: ~1.5-1.8 GB free of 15.9 GB; Roblox holds 2.2 GB, plus the Docker VM,
+  browser and other apps.
+- Attempts: default heap (1536m) failed; lowered to `-Xmx768m -XX:MaxMetaspaceSize=384m`
+  and it failed again.
+- Existing APK: the 19 Dec build (3.65 MB) predates the local-only `server.url`
+  configuration, so it is not rebuilt with it yet.
+- To unblock: close memory-heavy apps (Roblox, extra browser tabs), then re-run the
+  gradle command; everything else is already committed.
+
 ## 2026-12-20 - Frontend Vitest and Vite build crash with native OOM
 
 - Where: item B3 frontend checks (`npx vitest run`, `npm run build`) in `frontend/`.
