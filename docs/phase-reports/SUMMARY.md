@@ -1,6 +1,22 @@
 # Multi-task run summary
 
-## Previous run (before the continuation)
+## Latest run (risk level, reconciliation, mobile page)
+
+| Item | Status | Evidence |
+|---|---|---|
+| A - Risk level + summary endpoint, stuck-scan reconciliation, "unknown" versions, build-cache prune | **Done** | `docs/phase-reports/item-A-risk-and-reconcile.md`; commit `2f72735` |
+| B - Mobile-first demo page (upload, status, list, detail with risk, findings filter, report view), Vite proxy, `docs/DEMO.md` | **Done** | `docs/phase-reports/item-B-mobile-demo.md`; commit `65ba2ca` |
+
+Item A results: InsecureBankv2 -> Medium risk (2 High, 6 triggering findings);
+OVAA -> High risk (4 High, 4 triggering findings). Worker startup logged
+"Reconciled 0 stuck scan(s) as Failed". `docker builder prune -f` reclaimed 3.895 GB
+of cache only; no image, container or volume was pruned.
+
+Item B results: ESLint, Prettier, TypeScript, 5 Vitest tests and the Vite build pass.
+Vite listens on all interfaces and proxies `/api` and `/health`; only port 5173 is
+reachable from the phone.
+
+## Previous run
 
 | Task | Status | Commit |
 |---|---|---|
