@@ -111,7 +111,7 @@ services:
     image: payshield-backend:dev
     restart: unless-stopped
     init: true
-    command: ["rq", "worker", "--url", "${REDIS_URL:?REDIS_URL is required}", "payshield"]
+    command: ["python", "-m", "app.workers.start"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}

@@ -15,10 +15,11 @@ from app.models.finding import Finding
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
 from app.schemas.finding import FindingListResponse, FindingResponse
-from app.schemas.scan import ScanListResponse, ScanResponse
+from app.schemas.scan import ScanListResponse, ScanResponse, ScanSummaryResponse, TriggeringFinding
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
 from app.services.mobsf_client import MobsfClient
+from app.services.risk_service import assess_risk
 from app.services.scan_service import DuplicateScanError
 from app.workers.queue import get_queue
 from app.workers.scan_worker import run_scan
@@ -143,6 +144,39 @@ def read_scan(
             detail="Scan not found",
         )
     return ScanResponse.from_scan(scan)
+
+
+@router.get(
+    "/{scan_id}/summary",
+    response_model=ScanSummaryResponse,
+    summary="Indicative risk level for a scan",
+)
+def read_summary(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> ScanSummaryResponse:
+    """Return the documented risk rule's result, counts and triggers."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+    findings = db.scalars(select(Finding).where(Finding.scan_id == scan_id)).all()
+    assessment = assess_risk(findings)
+    counts: dict[str, int] = {level: 0 for level in ("Critical", "High", "Medium", "Low", "Info")}
+    for finding in findings:
+        counts[finding.severity] = counts.get(finding.severity, 0) + 1
+    return ScanSummaryResponse(
+        scan_id=scan_id,
+        label="indicative risk level",
+        risk_level=assessment.risk_level,
+        severity_counts=counts,
+        triggering_findings=[
+            TriggeringFinding(id=f.id, severity=f.severity, title=f.title)
+            for f in assessment.triggering_findings
+        ],
+    )
 
 
 @router.get(

@@ -30,7 +30,7 @@ class ScanResponse(BaseModel):
             status=scan.status,
             application_name=scan.application_name,
             package_name=scan.package_name,
-            version_name=scan.version_name,
+            version_name=scan.version_name if scan.version_name else "unknown",
             version_code=scan.version_code,
             created_at=scan.created_at,
             updated_at=scan.updated_at,
@@ -44,3 +44,21 @@ class ScanListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class TriggeringFinding(BaseModel):
+    """A finding that contributed to the indicative risk level."""
+
+    id: int
+    severity: str
+    title: str
+
+
+class ScanSummaryResponse(BaseModel):
+    """Indicative risk level, severity counts and the findings that triggered it."""
+
+    scan_id: str
+    label: str
+    risk_level: str
+    severity_counts: dict[str, int]
+    triggering_findings: list[TriggeringFinding]
