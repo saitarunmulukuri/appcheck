@@ -74,6 +74,7 @@ services:
     name: payshield-kv
     plan: free
     region: singapore
+    ipAllowList: []
 
 databases:
   - name: payshield-db
