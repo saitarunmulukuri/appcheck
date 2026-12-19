@@ -52,6 +52,9 @@ def parse_evidence(evidence_id: str) -> None:
                         row_number=item.row_number,
                         raw_row=item.raw_row,
                         parse_confidence=item.parse_confidence,
+                        transaction_id=None,
+                        verification_status="unverified",
+                        evidence_source="csv",
                         created_at=now,
                     )
                 )

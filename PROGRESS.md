@@ -101,7 +101,16 @@ Status: complete
 - [x] Frontend deployed to Vercel (deployment protection disabled)
 - [x] 96 backend tests, 23 frontend tests, all checks green
 
-NEXT: P3
+## B1 - Evidence log and transaction detail
+
+Status: complete; awaiting review
+
+- [x] Migration 0005 (transaction_id, verification_status, evidence_source)
+- [x] `GET /api/v1/transactions/{id}` with evidence file and custody trail
+- [x] Transaction detail page with Details navigation
+- [x] 98 backend tests, 25 frontend tests (single-fork run)
+
+NEXT: B2
 
 ## Practice APKs
 

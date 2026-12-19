@@ -61,4 +61,9 @@ class Transaction(Base):
     row_number: Mapped[int] = mapped_column(Integer, nullable=False)
     raw_row: Mapped[str] = mapped_column(Text, nullable=False)
     parse_confidence: Mapped[str] = mapped_column(String(8), nullable=False)
+    transaction_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verification_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unverified"
+    )
+    evidence_source: Mapped[str] = mapped_column(String(16), nullable=False, default="csv")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

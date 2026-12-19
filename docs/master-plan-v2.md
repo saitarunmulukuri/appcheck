@@ -22,6 +22,10 @@ Source of truth: `../PROJECT_SPEC.md` sections 16-17.
 
 The phases below cover only the gap to the merged scope.
 
+Explicit scope statement: **PDF statement parsing is deferred** - it is not part of
+B1-B6 this week. Only CSV statements are parsed; PDF uploads stay rejected with 415
+until a later phase. The screenshot stub (B5) is the first item cut if time runs short.
+
 ## Phases this week
 
 | Phase | Goal | Effort |
@@ -29,8 +33,8 @@ The phases below cover only the gap to the merged scope.
 | B1 | Evidence-log and transaction-detail screens | 0.75 d |
 | B2 | Correlation engine | 1 d |
 | B3 | Fraud indicator rules with toggles | 1 d |
-| B4 | Forensic report (JSON + print PDF) | 0.75 d |
-| B5 | Screenshot intake stub | 0.25 d |
+| B4 | Forensic report (JSON + print view) | 0.75 d |
+| B5 | Screenshot intake stub (first item cut if time runs short) | 0.25 d |
 | B6 | Tests, docs, demo rehearsal | 0.75 d |
 | **Total** | | **~4.5 d** (Dec 20-27, with buffer) |
 
@@ -83,7 +87,8 @@ The phases below cover only the gap to the merged scope.
 
 - Files: `backend/app/reports/forensic_report.py`, HTML template,
   `GET /api/v1/evidence/{id}/report.json`, `GET /api/v1/evidence/{id}/report`
-  (print view; Playwright PDF only if time allows).
+  (print-friendly HTML view only - the browser's Print to PDF is used; **no
+  Playwright or Chromium** for this report).
 - Content: evidence ID, source, hash, timestamps, matched records, flags with
   evidence, confidence, and the line "not independently verified as
   court-admissible evidence."
@@ -92,6 +97,8 @@ The phases below cover only the gap to the merged scope.
 - Acceptance: the JSON and the print view show the same data.
 
 ### B5 - Screenshot intake stub
+
+First item cut if the schedule gets tight (B3 and B4 always come first).
 
 - Files: `evidence_validation.py` accepts `image/png`/`image/jpeg` and stores it with
   a hash and custody entry, status "OCR pending"; parser not implemented.

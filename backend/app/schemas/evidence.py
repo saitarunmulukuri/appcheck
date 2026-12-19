@@ -71,6 +71,9 @@ class TransactionResponse(BaseModel):
     status_text: str | None
     row_number: int
     parse_confidence: str
+    transaction_id: str | None
+    verification_status: str
+    evidence_source: str
 
     @classmethod
     def from_transaction(cls, transaction: Transaction) -> "TransactionResponse":
@@ -87,7 +90,18 @@ class TransactionResponse(BaseModel):
             status_text=transaction.status_text,
             row_number=transaction.row_number,
             parse_confidence=transaction.parse_confidence,
+            transaction_id=transaction.transaction_id,
+            verification_status=transaction.verification_status,
+            evidence_source=transaction.evidence_source,
         )
+
+
+class TransactionDetailResponse(BaseModel):
+    """A transaction with its evidence file and custody trail."""
+
+    transaction: TransactionResponse
+    evidence: EvidenceResponse
+    custody: list[CustodyEventResponse]
 
 
 class TransactionListResponse(BaseModel):

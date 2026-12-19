@@ -102,6 +102,15 @@ export interface Transaction {
   status_text: string | null
   row_number: number
   parse_confidence: string
+  transaction_id: string | null
+  verification_status: string
+  evidence_source: string
+}
+
+export interface TransactionDetail {
+  transaction: Transaction
+  evidence: Evidence
+  custody: CustodyEvent[]
 }
 
 export interface TransactionList {
@@ -211,6 +220,10 @@ export function formatAmount(amountMinor: number): string {
     style: 'currency',
     currency: 'INR',
   })
+}
+
+export function getTransactionDetail(transactionId: number): Promise<TransactionDetail> {
+  return request(`/api/v1/transactions/${transactionId}`)
 }
 
 export function getFindings(scanId: string, severity?: string): Promise<FindingList> {
