@@ -145,6 +145,35 @@ def test_run_scan_ignores_unknown_scan(
     assert fake.calls == []
 
 
+def test_extract_metadata_reads_mobsf_fields() -> None:
+    report = (
+        '{"app_name": "Demo", "package_name": "com.demo", '
+        '"version_name": "1.2", "version_code": "7"}'
+    )
+
+    metadata = scan_worker.extract_metadata(report)
+
+    assert metadata.application_name == "Demo"
+    assert metadata.package_name == "com.demo"
+    assert metadata.version_name == "1.2"
+    assert metadata.version_code == 7
+
+
+def test_extract_metadata_keeps_missing_values_none() -> None:
+    metadata = scan_worker.extract_metadata('{"app_name": "Demo", "version_code": "abc"}')
+
+    assert metadata.application_name == "Demo"
+    assert metadata.package_name is None
+    assert metadata.version_name is None
+    assert metadata.version_code is None
+
+
+def test_extract_metadata_handles_invalid_json() -> None:
+    metadata = scan_worker.extract_metadata("not json")
+
+    assert metadata == scan_worker.AppMetadata(None, None, None, None)
+
+
 def test_upload_enqueues_scan_job(
     client: TestClient,
     queue: Any,

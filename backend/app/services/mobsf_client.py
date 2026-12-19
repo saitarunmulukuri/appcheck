@@ -89,3 +89,12 @@ class MobsfClient:
         except json.JSONDecodeError as exc:
             raise MobsfError("MobSF report was not valid JSON") from exc
         return text
+
+    def delete_scan(self, file_hash: str) -> bool:
+        """Ask MobSF to delete its copy of a scan; True when acknowledged."""
+        response = self._client.post(
+            f"{self._base_url}/api/v1/delete_scan",
+            headers=self._headers(),
+            data={"hash": file_hash},
+        )
+        return response.status_code == 200

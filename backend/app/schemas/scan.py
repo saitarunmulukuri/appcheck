@@ -13,6 +13,10 @@ class ScanResponse(BaseModel):
     filename: str
     size_bytes: int
     status: str
+    application_name: str | None
+    package_name: str | None
+    version_name: str | None
+    version_code: int | None
     created_at: datetime
     updated_at: datetime
 
@@ -24,6 +28,19 @@ class ScanResponse(BaseModel):
             filename=scan.filename,
             size_bytes=scan.size_bytes,
             status=scan.status,
+            application_name=scan.application_name,
+            package_name=scan.package_name,
+            version_name=scan.version_name,
+            version_code=scan.version_code,
             created_at=scan.created_at,
             updated_at=scan.updated_at,
         )
+
+
+class ScanListResponse(BaseModel):
+    """One page of scans."""
+
+    items: list[ScanResponse]
+    total: int
+    page: int
+    page_size: int

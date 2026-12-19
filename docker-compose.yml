@@ -12,7 +12,7 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/payshield.db}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       MOBSF_BASE_URL: http://mobsf:8000
       MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
@@ -23,7 +23,6 @@ services:
       UPLOAD_DIR: /data/uploads
       REPORTS_DIR: /data/reports
     volumes:
-      - backend-data:/data/db
       - backend-uploads:/data/uploads
       - backend-reports:/data/reports
     deploy:
@@ -31,6 +30,8 @@ services:
         limits:
           memory: 512M
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       mobsf:
@@ -113,7 +114,7 @@ services:
     command: ["rq", "worker", "--url", "${REDIS_URL:?REDIS_URL is required}", "payshield"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/db/payshield.db}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       MOBSF_BASE_URL: http://mobsf:8000
       MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
@@ -124,16 +125,39 @@ services:
       UPLOAD_DIR: /data/uploads
       REPORTS_DIR: /data/reports
     volumes:
-      - backend-data:/data/db
       - backend-uploads:/data/uploads
       - backend-reports:/data/reports
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       mobsf:
         condition: service_healthy
     networks:
       - internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-payshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-payshield}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     deploy:
       resources:
         limits:
@@ -174,5 +198,7 @@ volumes:
     name: payshield-backend-uploads
   backend-reports:
     name: payshield-backend-reports
+  postgres-data:
+    name: payshield-postgres-data
   redis-data:
     name: payshield-redis-data

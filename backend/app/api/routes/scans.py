@@ -1,7 +1,8 @@
+import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from redis.exceptions import RedisError
 from rq import Queue
 from sqlalchemy import func, select
@@ -10,9 +11,11 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models.scan import Scan
-from app.schemas.scan import ScanResponse
+from app.models.scan_status import ScanStatus
+from app.schemas.scan import ScanListResponse, ScanResponse
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
+from app.services.mobsf_client import MobsfClient
 from app.services.scan_service import DuplicateScanError
 from app.workers.queue import get_queue
 from app.workers.scan_worker import run_scan
@@ -89,6 +92,38 @@ def create_scan(
 
 
 @router.get(
+    "",
+    response_model=ScanListResponse,
+    summary="List scans with pagination, status filter and sort",
+)
+def list_scans(
+    db: Annotated[Session, Depends(get_db)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status_filter: Annotated[ScanStatus | None, Query(alias="status")] = None,
+    sort: Annotated[Literal["created_at", "-created_at"], Query()] = "-created_at",
+) -> ScanListResponse:
+    """Return one page of scans, newest first by default."""
+    query = select(Scan)
+    count_query = select(func.count()).select_from(Scan)
+    if status_filter is not None:
+        query = query.where(Scan.status == status_filter.value)
+        count_query = count_query.where(Scan.status == status_filter.value)
+
+    order = Scan.created_at.asc() if sort == "created_at" else Scan.created_at.desc()
+    query = query.order_by(order, Scan.id).offset((page - 1) * page_size).limit(page_size)
+
+    total = db.scalar(count_query) or 0
+    items = db.scalars(query).all()
+    return ScanListResponse(
+        items=[ScanResponse.from_scan(scan) for scan in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
     "/{scan_id}",
     response_model=ScanResponse,
     summary="Get a scan's status and timestamps",
@@ -105,3 +140,59 @@ def read_scan(
             detail="Scan not found",
         )
     return ScanResponse.from_scan(scan)
+
+
+@router.delete(
+    "/{scan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a scan and its stored files",
+)
+def delete_scan(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    """Remove the scan row, its APK and report, and MobSF's copy if present."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+
+    report_path = Path(settings.reports_dir) / f"{scan.id}.json"
+    mobsf_md5 = _read_mobsf_md5(report_path)
+    if mobsf_md5 is not None:
+        client = MobsfClient(
+            settings.mobsf_base_url,
+            settings.mobsf_api_key.get_secret_value(),
+        )
+        try:
+            client.delete_scan(mobsf_md5)
+        except Exception:
+            # MobSF's copy is best effort; PayShield's own data is still removed.
+            pass
+        finally:
+            client.close()
+
+    sha256 = scan.sha256
+    db.delete(scan)
+    db.commit()
+    report_path.unlink(missing_ok=True)
+    remaining = db.scalar(select(func.count()).select_from(Scan).where(Scan.sha256 == sha256))
+    if remaining == 0:
+        (Path(settings.upload_dir) / f"{sha256}.apk").unlink(missing_ok=True)
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _read_mobsf_md5(report_path: Path) -> str | None:
+    """Read MobSF's MD5 scan hash from a stored report, when available."""
+    if not report_path.is_file():
+        return None
+    try:
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    value = data.get("md5") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and value else None

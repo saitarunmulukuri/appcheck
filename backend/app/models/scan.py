@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, String, Text
+from sqlalchemy import BigInteger, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -22,5 +22,9 @@ class Scan(Base):
         default=ScanStatus.QUEUED.value,
     )
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    application_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    package_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    version_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    version_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

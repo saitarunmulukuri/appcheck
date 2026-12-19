@@ -18,6 +18,7 @@ dependencies = [
     "redis==5.2.1",
     "rq==2.1.0",
     "python-multipart==0.0.20",
+    "psycopg[binary]==3.2.3",
 ]
 
 [project.optional-dependencies]
