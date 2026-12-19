@@ -70,12 +70,13 @@ services:
       - key: EVIDENCE_DIR
         value: /tmp/payshield/uploads/evidence
 
+  - type: keyvalue
+    name: payshield-kv
+    plan: free
+    region: singapore
+
 databases:
   - name: payshield-db
     plan: free
     databaseName: payshield
     user: payshield
-
-keyValue:
-  - name: payshield-kv
-    plan: free
