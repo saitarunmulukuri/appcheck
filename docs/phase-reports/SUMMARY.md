@@ -1,52 +1,80 @@
-# Multi-task run summary (2026-12-19)
+# Multi-task run summary
 
-## Task status
+## Previous run (before the continuation)
 
-| Task | Status | Evidence |
+| Task | Status | Commit |
 |---|---|---|
-| 1 - Real smoke tests and Phase 4 proof | **Done** | `docs/phase-reports/task-1.md`; commit `d61e96c` |
-| 2 - Phase 5 persistence and scan management | **Done** | `docs/phase-reports/task-2.md`; commit `0b0a3ed` |
-| 3 - Phase 6 real findings extraction | **Partly done** | `docs/mobsf-report-structure.md` (from real InsecureBankv2/OVAA reports). Finding model, migration 0003, normalisers, endpoints and tests not implemented. |
-| 4 - Phase 7 payment rules (design only) | **Not started** | - |
-| 5 - Visible demo (React page) | **Not started** | Depends on Task 3 |
+| 1 - Real smoke tests and Phase 4 proof | Done | `d61e96c` |
+| 2 - Phase 5 persistence and scan management | Done | `0b0a3ed` |
+| 3 - Phase 6 findings extraction | Partly done (structure study only) | `8892df4` |
 
-Task 3 stopped because this session's remaining turn budget was exhausted, not because of a
-technical failure. No partial code was left behind; the repository is clean after the
-final commit.
+## This run (2026-12-19, continuation)
 
-## Task 1 highlights
+| Item | Status | Evidence |
+|---|---|---|
+| 0 - Skipped test explained; DVBA/InsecureShop URLs and SHA-256 recorded | **Done** | Answer in the chat; hashes also in `docs/results-for-ppt.md` |
+| 1 - Finish Task 3 (Phase 6) | **Done** | `docs/phase-reports/task-3.md`; commit `b3c9c04` |
+| 2 - React demo page (Task 5) | **Done** | `docs/phase-reports/item-2-demo-page.md`, `docs/DEMO.md`; commit `6cdadea` |
+| 3 - `docs/results-for-ppt.md` | **Done** | Real DB values; commit `4a9bdde` |
+| 4 - Revised scope + evidence module plan | **Done** | `PROJECT_SPEC.md` section 16 (outside the repo, edited as instructed), `docs/evidence-module-plan.md`; commit `408ffbe` |
+| 5 - Payment rules catalogue | **Done** | `docs/payment-rules.md`, `docs/phase-reports/item-5-payment-rules.md`; commit `7e7cb25` |
 
-- InsecureBankv2: Queued -> Scanning -> Completed in 23 s; report 808,648 bytes;
-  SHA-256 `771cdae4...` (matches independent Get-FileHash), MD5 `0bb3788e...`.
-- OVAA: Queued -> Scanning -> Completed in 34 s; report 718,030 bytes;
-  SHA-256 `073d87a2...`, MD5 `fa38cb80...`.
-- 35 tests listed and grouped (39 after this task's additions).
-- `/health/ready` added: 503 with MobSF down, 200 after restart; scan during the outage
-  ended Failed with no report file; Redis down gave upload 503 with no orphan row and no
-  stored APK (queue-failure cleanup added).
-- Persistence proven across `docker compose down` / `up -d` (10 scans, 8 uploads,
-  4 reports unchanged).
-- DIVA alternatives: Damn Vulnerable Bank v1.1.0 and InsecureShop v1.0, both downloaded
-  from official releases and scanned. DIVA itself has no prebuilt APK.
+## Item 0 details
 
-## Task 2 highlights
+- Skipped test: `tests/test_postgres_migration.py::test_alembic_upgrade_head_on_fresh_postgres`.
+  Reason: it needs `PAYSHIELD_TEST_POSTGRES_URL` (a live Postgres); it passed when run
+  against the scratch database `payshield_migration_check` (`1 passed in 0.21s`).
+- Damn Vulnerable Bank v1.1.0:
+  `https://github.com/rewanthtammana/Damn-Vulnerable-Bank/releases/download/v1.1.0/dvba_v1.1.0.apk`,
+  SHA-256 `76c308fac6a655a3534771777780e004feb1d91be032857768c891b2baf40ba6`.
+- InsecureShop v1.0:
+  `https://github.com/hax0rgb/InsecureShop/releases/download/v1.0/InsecureShop.apk`,
+  SHA-256 `a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd`.
 
-- PostgreSQL 16 added (internal only, no host port, 512 MiB, named volume);
-  `DATABASE_URL` switched; SQLite kept for unit tests.
-- Migration `20261219_0002` adds app metadata; verified live on the Postgres stack and
-  on a fresh scratch database.
-- `GET /api/v1/scans` (pagination, status filter, sort) and `DELETE /api/v1/scans/{id}`
-  (row + APK + report + MobSF copy, verified live).
-- Quality gate: 51 passed, 1 skipped; Ruff, format and Mypy clean.
+## Item 1 details
+
+- Finding model + migration `0003`, normalisers in `app/scanners/`, idempotent
+  `replace_findings()` at the Processing findings stage, `GET .../findings` (severity
+  filter, pagination, counts) and `GET .../report`.
+- Real severity counts in the DB: InsecureBankv2 34 findings (H 2, M 4, L 25, Info 3);
+  OVAA 21 findings (H 4, M 12, L 5).
+- Three spot-checks (WebView rule file/lines, debug-certificate finding, dangerous
+  permission) matched the raw JSON exactly.
+- Known limitation recorded: a worker killed mid-scan can leave a scan in an active
+  status (RQ moves the job to FailedJobRegistry but the DB row is not reconciled).
+
+## Item 2 details
+
+- Upload form, live status (3 s refresh), scans table, findings table with severity
+  filter; real API only; CORS limited to `http://localhost:5173` (verified: allowed
+  origin receives the header, `http://evil.example` does not).
+- Frontend: ESLint, Prettier, TypeScript, 2 Vitest tests and the Vite build all pass.
+
+## Item 3 details
+
+Table taken from the database and stored reports, not estimated:
+OVAA 37.2 s / 718,030 B / 4 High / 12 Medium / 5 Low; InsecureBankv2 18.4 s /
+792,308 B / 2 High / 4 Medium / 25 Low / 3 Info; Damn Vulnerable Bank 0.8 s /
+686,414 B / 3 High / 8 Medium / 5 Low; InsecureShop 0.7 s / 453,005 B /
+8 High / 12 Medium / 5 Low. Caveat kept visible: the two sub-second scans are rescans
+of APKs already analysed by the same MobSF instance, so their durations are not
+representative; their reports are complete.
+
+## Final quality gate
+
+```
+pytest                 66 passed, 1 skipped
+ruff check .           All checks passed!
+ruff format --check .  52 files already formatted
+mypy app               Success: no issues found in 38 source files
+```
 
 ## Final state
 
-Commits on `main`: `9a1a317` (Phase 1), `e07217a` (Phase 3), `65f2ea6` (Phase 4),
-`d61e96c` (Task 1), `0b0a3ed` (Task 2), plus the docs commit for this summary.
+Commits this run: `b3c9c04`, `6cdadea`, `4a9bdde`, `408ffbe`, `7e7cb25` (plus this docs
+commit). Git working tree clean.
 
 Containers: `payshield-backend-1`, `payshield-worker-1`, `payshield-redis-1`,
-`payshield-mobsf-1`, `payshield-postgres-1` (all parts of the payshield stack). The
-unrelated pre-existing containers were left untouched.
+`payshield-mobsf-1`, `payshield-postgres-1`. Unrelated containers untouched.
 
-Free space at the end of the run: C: 6.08 GB, D: 13.58 GB (both above the stop limit;
-recorded from the last Get-PSDrive before this summary was written).
+Free space: C: 3.6 GB, D: 13.58 GB (C: stayed above the 1.5 GB stop limit throughout).
