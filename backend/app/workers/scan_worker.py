@@ -7,6 +7,7 @@ from app.core.config import Settings, get_settings
 from app.database.session import SessionLocal
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
+from app.services.findings_service import replace_findings
 from app.services.mobsf_client import MobsfClient
 
 
@@ -102,7 +103,10 @@ def run_scan(scan_id: str) -> None:
             scan.version_name = metadata.version_name
             scan.version_code = metadata.version_code
 
-            set_status(ScanStatus.COMPLETED)
+            replace_findings(session, scan.id, report_text)
+            scan.updated_at = _utcnow()
+            scan.status = ScanStatus.COMPLETED.value
+            session.commit()
         except Exception as exc:
             scan.status = ScanStatus.FAILED.value
             scan.error = f"{type(exc).__name__}: {exc}"[:1000]

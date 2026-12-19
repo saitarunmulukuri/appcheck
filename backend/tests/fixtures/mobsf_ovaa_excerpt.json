@@ -1,0 +1,111 @@
+{
+  "app_name": "Oversecured Vulnerable Android App",
+  "package_name": "oversecured.ovaa",
+  "version_name": "1.0",
+  "version_code": "1",
+  "md5": "fa38cb80b14a0bb93084de8ee442afdd",
+  "sha256": "073d87a2bcbfcd539146854681d4968960dbee0209673b17cdbe1aaed6705233",
+  "manifest_analysis": {
+    "manifest_findings": [
+      {
+        "rule": "vulnerable_os_version2",
+        "title": "App can be installed on a vulnerable Android version 8.0, minSdk=26]",
+        "severity": "warning",
+        "description": "This application can be installed on an older version of android that has multiple vulnerabilities. Support an Android version => 10, API 29 to receive reasonable security updates.",
+        "name": "App can be installed on a vulnerable Android version 8.0, [minSdk=26]",
+        "component": [
+          "8.0",
+          "26"
+        ]
+      },
+      {
+        "rule": "app_is_debuggable",
+        "title": "Debug Enabled For App [android:debuggable=true]",
+        "severity": "high",
+        "description": "Debugging was enabled on the app which makes it easier for reverse engineers to hook a debugger to it. This allows dumping a stack trace and accessing debugging helper classes.",
+        "name": "Debug Enabled For App [android:debuggable=true]",
+        "component": []
+      },
+      {
+        "rule": "app_allowbackup",
+        "title": "Application Data can be Backed up [android:allowBackup=true]",
+        "severity": "warning",
+        "description": "This flag allows anyone to backup your application data via adb. It allows users who have enabled USB debugging to copy application data off of the device.",
+        "name": "Application Data can be Backed up [android:allowBackup=true]",
+        "component": []
+      }
+    ]
+  },
+  "code_analysis": {
+    "findings": {
+      "android_webview_allow_file_from_url": {
+        "files": {
+          "oversecured/ovaa/activities/WebViewActivity.java": "25,24"
+        },
+        "metadata": {
+          "cvss": 6.1,
+          "cwe": "CWE-200: Information Exposure",
+          "owasp-mobile": "M1: Improper Platform Usage",
+          "masvs": "MSTG-PLATFORM-7",
+          "ref": "https://github.com/MobSF/owasp-mstg/blob/master/Document/0x05h-Testing-Platform-Interaction.md#static-analysis-6",
+          "description": "Ensure that user controlled URLs never reaches the Webview. Enabling file access from URLs in WebView can leak sensitive information from the file system.",
+          "severity": "warning"
+        }
+      },
+      "android_ssl_pinning": {
+        "files": {
+          "oversecured/ovaa/network/RetrofitInstance.java": "13,13"
+        },
+        "metadata": {
+          "cvss": 0,
+          "cwe": "",
+          "owasp-mobile": "",
+          "masvs": "MSTG-NETWORK-4",
+          "ref": "https://github.com/MobSF/owasp-mstg/blob/master/Document/0x05g-Testing-Network-Communication.md#testing-custom-certificate-stores-and-certificate-pinning-mstg-network-4",
+          "description": "This App uses SSL certificate pinning to detect or  prevent MITM attacks in secure communication channel.",
+          "severity": "good"
+        }
+      }
+    }
+  },
+  "permissions": {
+    "android.permission.INTERNET": {
+      "status": "normal",
+      "info": "full Internet access",
+      "description": "Allows an application to create network sockets."
+    },
+    "android.permission.READ_EXTERNAL_STORAGE": {
+      "status": "dangerous",
+      "info": "read external storage contents",
+      "description": "Allows an application to read from external storage."
+    }
+  },
+  "certificate_analysis": {
+    "certificate_findings": [
+      [
+        "info",
+        "Application is signed with a code signing certificate",
+        "Signed Application"
+      ],
+      [
+        "high",
+        "Application signed with a debug certificate. Production application must not be shipped with a debug certificate.",
+        "Application signed with debug certificate"
+      ]
+    ],
+    "certificate_summary": {
+      "high": 1,
+      "warning": 0,
+      "info": 1
+    }
+  },
+  "secrets": [
+    "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+    "97a699bf4812a18fb657c2779f5296a4ab2694d2"
+  ],
+  "trackers": {
+    "detected_trackers": 0,
+    "total_trackers": 432,
+    "trackers": []
+  }
+}
