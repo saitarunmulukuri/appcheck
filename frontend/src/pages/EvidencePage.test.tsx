@@ -50,6 +50,9 @@ function mockFetch() {
     if (url.includes('/transactions')) {
       return json({ items: [transaction], total: 1, page: 1, page_size: 100 })
     }
+    if (url.includes('/flags')) {
+      return json([])
+    }
     if (url.includes('/custody')) {
       return json([custody])
     }
