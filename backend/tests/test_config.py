@@ -23,3 +23,10 @@ def test_production_accepts_a_mobsf_key() -> None:
     )
 
     assert settings.mobsf_api_key.get_secret_value() == "test-only-key"
+
+
+def test_config_endpoint_returns_the_upload_limit(client) -> None:
+    response = client.get("/api/v1/config")
+
+    assert response.status_code == 200
+    assert response.json() == {"max_apk_size_bytes": 300 * 1024 * 1024}

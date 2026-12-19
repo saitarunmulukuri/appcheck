@@ -1,50 +1,232 @@
-import { useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { HomePage } from '@/pages/HomePage'
+import { FindingsTable } from '@/components/FindingsTable'
+import { Footer } from '@/components/Footer'
+import { Header } from '@/components/Header'
+import { ProgressCard } from '@/components/ProgressCard'
+import { ResultsPanel } from '@/components/ResultsPanel'
+import { ScansTab } from '@/components/ScansTab'
+import { StatCards } from '@/components/StatCards'
+import { UploadCard } from '@/components/UploadCard'
 import { ReportPage } from '@/pages/ReportPage'
-import { ScanDetailPage } from '@/pages/ScanDetailPage'
+import {
+  type Finding,
+  type Scan,
+  type Summary,
+  getConfig,
+  getFindings,
+  getScan,
+  getSummary,
+  isTerminal,
+  listScans,
+  uploadApk,
+} from '@/lib/api'
 
-type View =
-  | { page: 'home' }
-  | { page: 'detail'; scanId: string }
-  | { page: 'report'; scanId: string }
+type Tab = 'dashboard' | 'scans'
+
+const ACTIVE_REFRESH_MS = 3000
 
 export default function App() {
-  const [view, setView] = useState<View>({ page: 'home' })
+  const [tab, setTab] = useState<Tab>('dashboard')
+  const [reportScanId, setReportScanId] = useState<string | null>(null)
+  const [scans, setScans] = useState<Scan[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Scan | null>(null)
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [findings, setFindings] = useState<Finding[]>([])
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [severity, setSeverity] = useState('')
+  const [maxBytes, setMaxBytes] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [uploading, setUploading] = useState(false)
+
+  const refreshScans = useCallback(async () => {
+    try {
+      const page = await listScans()
+      setScans(page.items)
+      setSelectedId((current) => current ?? page.items[0]?.scan_id ?? null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load scans')
+    }
+  }, [])
+
+  const loadFindings = useCallback(async (scanId: string, filter: string) => {
+    try {
+      const page = await getFindings(scanId, filter || undefined)
+      setFindings(page.items)
+      setCounts(page.severity_counts)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load findings')
+    }
+  }, [])
+
+  const loadSelected = useCallback(
+    async (scanId: string) => {
+      try {
+        const [latest, risk] = await Promise.all([getScan(scanId), getSummary(scanId)])
+        setSelected(latest)
+        setSummary(risk)
+        if (isTerminal(latest.status)) {
+          await loadFindings(scanId, severity)
+        }
+        return latest
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not load the scan')
+        return null
+      }
+    },
+    [severity, loadFindings],
+  )
+
+  useEffect(() => {
+    void refreshScans()
+    getConfig()
+      .then((config) => setMaxBytes(config.max_apk_size_bytes))
+      .catch(() => setError('Could not load the API configuration'))
+  }, [refreshScans])
+
+  useEffect(() => {
+    if (!selectedId) {
+      return
+    }
+    void loadSelected(selectedId)
+  }, [selectedId, loadSelected])
+
+  useEffect(() => {
+    if (!selected || isTerminal(selected.status)) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      void loadSelected(selected.scan_id).then((latest) => {
+        if (latest && isTerminal(latest.status)) {
+          void refreshScans()
+        }
+      })
+    }, ACTIVE_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [selected, loadSelected, refreshScans])
+
+  const onUpload = async (file: File): Promise<boolean> => {
+    setUploading(true)
+    setError('')
+    try {
+      const scan = await uploadApk(file)
+      setTab('dashboard')
+      setSelectedId(scan.scan_id)
+      setSeverity('')
+      await refreshScans()
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed')
+      return false
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const onSeverity = async (value: string) => {
+    setSeverity(value)
+    if (selectedId) {
+      await loadFindings(selectedId, value)
+    }
+  }
+
+  const openScan = (scanId: string) => {
+    setTab('dashboard')
+    setSelectedId(scanId)
+  }
+
+  if (reportScanId) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        <Header />
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+          <ReportPage scanId={reportScanId} onBack={() => setReportScanId(null)} />
+        </div>
+        <Footer />
+      </div>
+    )
+  }
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
-        <header className="mb-6 flex items-center gap-3 print:hidden">
-          <ShieldCheck className="h-8 w-8 shrink-0 text-primary" aria-hidden="true" />
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">PayShield</h1>
-            <p className="text-sm text-muted-foreground">
-              APK security analysis - live results from the real API
-            </p>
+    <div className="flex min-h-screen flex-col">
+      <Header />
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <nav className="mb-6 flex gap-2 print:hidden" aria-label="Main">
+          {(['dashboard', 'scans'] as const).map((value) => (
+            <button
+              key={value}
+              onClick={() => setTab(value)}
+              className={`min-h-11 rounded-lg px-4 text-sm font-medium capitalize ${
+                tab === value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-card'
+              }`}
+            >
+              {value}
+            </button>
+          ))}
+        </nav>
+
+        {error ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <span className="break-words">{error}</span>
+            <button
+              onClick={() => setError('')}
+              className="min-h-11 rounded-md border border-red-300 px-4"
+            >
+              Dismiss
+            </button>
           </div>
-        </header>
-
-        {view.page === 'home' ? (
-          <HomePage onOpen={(scanId) => setView({ page: 'detail', scanId })} />
         ) : null}
 
-        {view.page === 'detail' ? (
-          <ScanDetailPage
-            scanId={view.scanId}
-            onBack={() => setView({ page: 'home' })}
-            onReport={(scanId) => setView({ page: 'report', scanId })}
-          />
-        ) : null}
+        {tab === 'scans' ? <ScansTab scans={scans} onOpen={openScan} /> : null}
 
-        {view.page === 'report' ? (
-          <ReportPage
-            scanId={view.scanId}
-            onBack={() => setView({ page: 'detail', scanId: view.scanId })}
-          />
+        {tab === 'dashboard' ? (
+          <div className="space-y-6">
+            <UploadCard maxBytes={maxBytes} uploading={uploading} error="" onUpload={onUpload} />
+
+            {selected ? <ProgressCard status={selected.status} /> : null}
+
+            {selected && isTerminal(selected.status) && summary ? (
+              <>
+                <div className="md:hidden">
+                  <ResultsPanel
+                    riskLevel={summary.risk_level}
+                    counts={counts}
+                    findings={findings}
+                    severity={severity}
+                    onSeverityChange={(value) => void onSeverity(value)}
+                  />
+                </div>
+                <div className="hidden md:block">
+                  <FindingsTable
+                    findings={findings}
+                    counts={counts}
+                    severity={severity}
+                    onSeverityChange={(value) => void onSeverity(value)}
+                    onExport={() => setReportScanId(selected.scan_id)}
+                    exportDisabled={false}
+                  />
+                </div>
+              </>
+            ) : null}
+
+            {!selected ? (
+              <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground shadow-sm">
+                No scan selected yet. Upload an APK to begin.
+              </p>
+            ) : null}
+
+            <StatCards
+              totalScans={scans.length}
+              recent={scans}
+              severityCounts={summary ? summary.severity_counts : null}
+            />
+          </div>
         ) : null}
       </div>
-    </main>
+      <Footer />
+    </div>
   )
 }

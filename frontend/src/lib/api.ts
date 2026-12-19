@@ -57,6 +57,10 @@ export interface Summary {
   triggering_findings: TriggeringFinding[]
 }
 
+export interface PublicConfig {
+  max_apk_size_bytes: number
+}
+
 // Same origin in development: Vite proxies /api and /health to the backend.
 const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
@@ -85,6 +89,10 @@ export function getScan(scanId: string): Promise<Scan> {
 
 export function getSummary(scanId: string): Promise<Summary> {
   return request(`/api/v1/scans/${scanId}/summary`)
+}
+
+export function getConfig(): Promise<PublicConfig> {
+  return request('/api/v1/config')
 }
 
 export function getFindings(scanId: string, severity?: string): Promise<FindingList> {
