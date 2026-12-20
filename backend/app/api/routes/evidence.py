@@ -56,6 +56,17 @@ def import_evidence(
             },
         ) from exc
 
+    if settings.sync_fallback:
+        # No background worker in this environment: process inline. A failure is
+        # recorded on the import row (status Failed with its error) by the worker
+        # function itself, so the request still returns the honest record.
+        try:
+            parse_evidence(evidence.id)
+        except Exception:
+            pass
+        db.refresh(evidence)
+        return EvidenceResponse.from_import(evidence)
+
     try:
         queue.enqueue(
             parse_evidence,

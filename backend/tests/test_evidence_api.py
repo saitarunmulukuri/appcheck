@@ -113,6 +113,29 @@ def test_transactions_unknown_evidence_returns_404(client: TestClient) -> None:
     assert client.get("/api/v1/evidence/nope/transactions").status_code == 404
 
 
+def test_import_sync_fallback_processes_inline(
+    client: TestClient,
+    queue,
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+) -> None:
+    monkeypatch.setattr(evidence_worker, "SessionLocal", session_factory)
+    monkeypatch.setattr(evidence_worker, "get_settings", lambda: settings)
+    settings.sync_fallback = True
+
+    response = upload(client)
+
+    assert response.status_code == 202
+    assert queue.jobs == []
+    evidence_id = response.json()["id"]
+    detail = client.get(f"/api/v1/evidence/{evidence_id}").json()
+    assert detail["status"] == "Completed"
+    assert detail["row_count"] == 2
+    page = client.get(f"/api/v1/evidence/{evidence_id}/transactions").json()
+    assert page["total"] == 2
+
+
 def test_parse_failure_marks_failed(
     client: TestClient,
     queue,

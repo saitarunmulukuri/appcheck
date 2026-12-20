@@ -1,6 +1,8 @@
 # Render Blueprint for PayShield.
 # Deploy with: Render Dashboard -> New -> Blueprint, or `render blueprint launch`.
 # MobSF is NOT deployed here: APK scanning stays on the local stack.
+# No background worker: the free plan does not offer worker services, so the
+# web service runs with SYNC_FALLBACK=true and parses evidence inline.
 services:
   - type: web
     name: payshield-api
@@ -30,39 +32,8 @@ services:
         value: disabled-scanner-not-deployed
       - key: CORS_ORIGINS
         sync: false
-      - key: UPLOAD_DIR
-        value: /tmp/payshield/uploads
-      - key: REPORTS_DIR
-        value: /tmp/payshield/reports
-      - key: EVIDENCE_DIR
-        value: /tmp/payshield/uploads/evidence
-
-  - type: worker
-    name: payshield-worker
-    runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    plan: free
-    region: singapore
-    dockerCommand: python -m app.workers.start
-    envVars:
-      - key: ENVIRONMENT
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: payshield-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: payshield-kv
-          property: connectionString
-      - key: PAYSHIELD_API_KEY
-        sync: false
-      - key: MOBSF_BASE_URL
-        value: http://127.0.0.1:9
-      - key: MOBSF_API_KEY
-        value: disabled-scanner-not-deployed
+      - key: SYNC_FALLBACK
+        value: "true"
       - key: UPLOAD_DIR
         value: /tmp/payshield/uploads
       - key: REPORTS_DIR

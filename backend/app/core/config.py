@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     database_url: str = "sqlite:///./data/payshield.db"
     sqlite_busy_timeout_ms: int = Field(default=10000, gt=0)
+    sync_fallback: bool = False
     upload_dir: str = "./uploads"
     reports_dir: str = "./reports"
     evidence_dir: str = "./evidence"
