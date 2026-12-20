@@ -21,6 +21,7 @@ from app.schemas.scan import ScanListResponse, ScanResponse, ScanSummaryResponse
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
 from app.services.mobsf_client import MobsfClient
+from app.services.readiness import check_mobsf
 from app.services.risk_service import assess_risk
 from app.services.scan_service import DuplicateScanError
 from app.workers.queue import get_queue
@@ -44,6 +45,11 @@ def create_scan(
     queue: Annotated[Queue, Depends(get_queue)],
 ) -> ScanResponse:
     """Validate an APK upload, store it privately and create a queued scan."""
+    if not check_mobsf(settings.mobsf_base_url, settings.mobsf_api_key.get_secret_value()):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="APK scanner unavailable in this deployment - use the local demo",
+        )
     pending: storage.PendingUpload | None = None
     try:
         filename = apk_validation.validate_filename(file.filename)

@@ -118,8 +118,13 @@ def client(
     settings: Settings,
     session_factory: sessionmaker[Session],
     queue: FakeQueue,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[TestClient]:
     app = create_app()
+
+    # The unit tests do not run MobSF; the scanner check defaults to available
+    # and individual tests override it.
+    monkeypatch.setattr("app.api.routes.scans.check_mobsf", lambda base_url, key: True)
 
     def override_db() -> Iterator[Session]:
         session = session_factory()
