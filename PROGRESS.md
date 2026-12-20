@@ -136,6 +136,17 @@ Status: complete (backend verified); frontend test/build blocked by host memory
 
 NEXT: B4
 
+## Render audit (2026-12-20, unattended)
+
+Status: complete, read-only
+
+- [x] MobSF cannot run on Render free (512 MB RAM): not deployed
+- [x] Paid-tier feasibility and cost written up in `docs/render-mobsf-findings.md`
+- [x] SYNC_FALLBACK confirmed working (inline Completed import on the public URL)
+- [x] Auth re-verified publicly: 401 without key, 200 with key
+- [x] Evidence import end-to-end on the public URL: PASS (import, transactions,
+      flags, delete 204)
+
 ## Render deployment prep (2026-12-20)
 
 Status: config ready; not deployed (user deploys)
