@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import HTMLResponse, JSONResponse
 from redis.exceptions import RedisError
 from rq import Queue
 from sqlalchemy import delete, func, select
@@ -11,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models.evidence import EvidenceImport, Transaction
 from app.models.fraud import FraudFlag, RuleSetting
+from app.reports.forensic_report import render_evidence_report
 from app.schemas.evidence import (
     CorrelateResponse,
     CustodyEventResponse,
@@ -21,6 +23,7 @@ from app.schemas.evidence import (
 )
 from app.schemas.fraud import FraudFlagResponse
 from app.services import correlation_service, evidence_service
+from app.services.evidence_analysis import build_evidence_report
 from app.services.evidence_service import DuplicateEvidenceError, EvidenceValidationError
 from app.workers.evidence_worker import parse_evidence
 from app.workers.queue import get_queue
@@ -211,6 +214,63 @@ def read_flags(
         )
         for flag, setting, transaction in rows
     ]
+
+
+@router.get(
+    "/{evidence_id}/report.json",
+    summary="Forensic report data as JSON",
+)
+def read_report_json(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> JSONResponse:
+    """Return the full forensic report data, or 409 if the import is not complete."""
+    report = build_evidence_report(db, evidence_id)
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    if report["evidence"]["status"] != "Completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The report requires a completed import",
+        )
+    return JSONResponse(content=report)
+
+
+@router.get(
+    "/{evidence_id}/report",
+    response_class=HTMLResponse,
+    summary="Print-friendly forensic report",
+)
+def read_report(
+    evidence_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> HTMLResponse:
+    """Return the forensic report as a self-contained printable page."""
+    evidence = evidence_service.get_import(db, evidence_id)
+    if evidence is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    if evidence.status != "Completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The report requires a completed import",
+        )
+    report = build_evidence_report(db, evidence_id)
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
+    transactions = [
+        TransactionResponse.from_transaction(item)
+        for item in db.scalars(
+            select(Transaction)
+            .where(Transaction.evidence_id == evidence_id)
+            .order_by(Transaction.occurred_date, Transaction.row_number)
+        ).all()
+    ]
+    html = render_evidence_report(
+        report,
+        transactions,
+        EvidenceResponse.from_import(evidence),
+    )
+    return HTMLResponse(content=html)
 
 
 @router.get(

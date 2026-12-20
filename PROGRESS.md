@@ -134,7 +134,16 @@ Status: complete (backend verified); frontend test/build blocked by host memory
 - [x] 113 backend tests
 - [ ] Frontend Vitest/build re-run once host memory frees (see BLOCKERS.md)
 
-NEXT: B4
+NEXT: B5
+
+## B4 - Forensic evidence report
+
+Status: complete; awaiting review
+
+- [x] Report data from real stored data (hash, custody, totals, indicators, flags)
+- [x] `GET /evidence/{id}/report.json` and print-friendly `/report` (409 unless Completed)
+- [x] No Playwright/Chromium - browser Print to PDF
+- [x] 131 backend tests; verified live (HTTP 200, 4271-byte HTML)
 
 ## Render audit (2026-12-20, unattended)
 
