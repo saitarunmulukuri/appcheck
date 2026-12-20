@@ -4,12 +4,12 @@ const config: CapacitorConfig = {
   appId: 'com.payshield.app',
   appName: 'PayShield',
   webDir: 'dist',
-  // Local-only demo: the WebView loads the Vite dev server through
-  // `adb reverse tcp:5173 tcp:5173` over USB, so the API proxy works with
-  // no tunnel, no Vercel and no LAN IP. The dev server must be running.
+  // Loads the deployed app (which proxies /api to the Render API).
+  // The API key is entered manually in the app's key card - never baked in,
+  // because anyone can unzip a debug APK and read embedded values.
   server: {
-    url: 'http://localhost:5173',
-    cleartext: true,
+    url: 'https://payshield-frontend-three.vercel.app',
+    cleartext: false,
   },
 }
 

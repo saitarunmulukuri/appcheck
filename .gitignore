@@ -25,9 +25,6 @@ data/
 uploads/
 reports/
 
-# Built APK artefacts are never served by the web app
-frontend/public/*.apk
-
 # Editors and OS files
 .DS_Store
 Thumbs.db
