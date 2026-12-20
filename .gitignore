@@ -19,11 +19,11 @@ __pycache__/
 .venv/
 venv/
 
-# Local runtime data
-backend/data/
-data/
-uploads/
-reports/
+# Local runtime data (anchored: never ignore source folders with these names)
+/backend/data/
+/data/
+/uploads/
+/reports/
 
 # Editors and OS files
 .DS_Store
