@@ -204,7 +204,7 @@ export function EvidencePage() {
 
           {selected ? (
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-              <h2 className="mb-3 text-lg font-semibold">
+              <h2 className="mb-3 break-words text-lg font-semibold">
                 Transactions ({total}) - {selected.original_filename}
               </h2>
               {selected.status !== 'Completed' ? (
@@ -259,8 +259,12 @@ export function EvidencePage() {
                   {transactions.map((transaction) => (
                     <li key={transaction.id} className="rounded-xl border border-border p-4">
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">{transaction.counterparty || 'unknown'}</span>
-                        <span className="font-mono">{formatAmount(transaction.amount_minor)}</span>
+                        <span className="min-w-0 break-words font-medium">
+                          {transaction.counterparty || 'unknown'}
+                        </span>
+                        <span className="shrink-0 font-mono">
+                          {formatAmount(transaction.amount_minor)}
+                        </span>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {transaction.occurred_date}
@@ -320,7 +324,7 @@ export function EvidencePage() {
                 <h3 className="mb-2 text-sm font-semibold">Chain of custody</h3>
                 <ol className="space-y-1 text-xs text-muted-foreground">
                   {custody.map((event) => (
-                    <li key={event.id}>
+                    <li key={event.id} className="break-words">
                       {event.created_at} - <span className="font-medium">{event.action}</span> by{' '}
                       {event.actor}
                       {event.detail ? ` - ${event.detail}` : ''}
