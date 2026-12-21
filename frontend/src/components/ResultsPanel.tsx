@@ -1,12 +1,12 @@
 import { DiffChip } from '@/components/FindingsTable'
-import { SEVERITIES, SeverityChip, SeverityTile } from '@/components/SeverityChip'
+import { SEVERITIES, SeverityChip } from '@/components/SeverityChip'
 import type { DiffStatus } from '@/lib/diff'
 import type { Finding } from '@/lib/api'
 
 const riskStyles: Record<string, string> = {
-  High: 'border-red-300 bg-red-100 text-red-700',
-  Medium: 'border-yellow-300 bg-yellow-100 text-yellow-800',
-  Low: 'border-green-300 bg-green-100 text-green-700',
+  High: 'border-foreground bg-foreground text-background',
+  Medium: 'border-foreground/50 bg-foreground/10 text-foreground',
+  Low: 'border-border bg-transparent text-foreground',
 }
 
 interface ResultsPanelProps {
@@ -26,84 +26,90 @@ export function ResultsPanel({
   onSeverityChange,
   diff = {},
 }: ResultsPanelProps) {
+  const chipClass = (active: boolean) =>
+    `inline-flex min-h-9 items-center rounded-md border px-3 text-[13px] font-medium transition-colors ${
+      active
+        ? 'border-primary bg-primary text-primary-foreground'
+        : 'border-border bg-card text-foreground hover:bg-accent'
+    }`
+
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter by severity"
+        >
+          <button
+            type="button"
+            onClick={() => onSeverityChange('')}
+            className={chipClass(severity === '')}
+          >
+            All
+          </button>
+          {SEVERITIES.map((level) => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => onSeverityChange(level)}
+              className={chipClass(severity === level)}
+            >
+              {level} ({counts[level] ?? 0})
+            </button>
+          ))}
+        </div>
         <span
-          className={`rounded-xl border px-4 py-2 text-lg font-semibold ${
-            riskStyles[riskLevel] ?? 'border-border bg-secondary'
+          className={`badge ${
+            riskStyles[riskLevel] ?? 'border-border bg-transparent text-muted-foreground'
           }`}
         >
-          {riskLevel} risk <span className="text-sm font-normal">(indicative)</span>
+          {riskLevel} risk (indicative)
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {SEVERITIES.map((level) => (
-          <SeverityTile key={level} severity={level} count={counts[level] ?? 0} />
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => onSeverityChange('')}
-          className={`min-h-11 rounded-full border px-4 text-sm ${
-            severity === ''
-              ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-border bg-background'
-          }`}
-        >
-          All
-        </button>
-        {SEVERITIES.map((level) => (
-          <button
-            key={level}
-            onClick={() => onSeverityChange(level)}
-            className={`min-h-11 rounded-full border px-4 text-sm ${
-              severity === level
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-background'
-            }`}
-          >
-            {level} ({counts[level] ?? 0})
-          </button>
-        ))}
-      </div>
-
       {findings.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No findings to show.</p>
+        <p className="rounded-md border border-dashed border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+          No findings to show.
+        </p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="card divider-list overflow-hidden">
           {findings.map((finding) => (
-            <li key={finding.id} className="rounded-xl border border-border p-4">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
+            <li key={finding.id} className="p-4">
+              <div className="flex flex-wrap items-center gap-2">
                 <SeverityChip severity={finding.severity} />
                 <DiffChip status={diff[finding.id]} />
-                <span className="text-xs text-muted-foreground">
+                <span className="ml-auto text-xs text-muted-foreground">
                   {finding.category} · confidence {finding.confidence}
                 </span>
               </div>
-              <p className="break-words font-medium">{finding.title}</p>
+              <p className="mt-2 break-words text-sm font-medium leading-5 text-foreground">
+                {finding.title}
+              </p>
+              {finding.description ? (
+                <p className="mt-1 break-words text-[13px] leading-relaxed text-muted-foreground">
+                  {finding.description}
+                </p>
+              ) : null}
               {finding.masvs_category ? (
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1.5 text-xs text-muted-foreground">
                   MASVS: {finding.masvs_category}
                 </p>
               ) : null}
               {finding.file_path ? (
-                <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
+                <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
                   {finding.file_path}
                 </p>
               ) : null}
               {finding.recommendation ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">Recommended fix:</span>{' '}
-                  {finding.recommendation}
+                <p className="mt-2.5 rounded-md bg-secondary/70 px-3 py-2 text-xs leading-relaxed text-foreground">
+                  <span className="font-semibold">Recommended fix:</span> {finding.recommendation}
                 </p>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </div>
   )
 }

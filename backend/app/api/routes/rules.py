@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.models.evidence import EvidenceImport
 from app.models.fraud import RuleSetting
 from app.schemas.fraud import RuleSettingResponse, RuleSettingUpdate
+from app.services.fraud_rules import evaluate_rules
 
 router = APIRouter(tags=["rules"])
 
@@ -43,7 +45,7 @@ def update_rule(
     update: RuleSettingUpdate,
     db: Annotated[Session, Depends(get_db)],
 ) -> RuleSettingResponse:
-    """Toggle one rule; it applies on the next analysis run."""
+    """Toggle one rule and rebuild the indicators for completed imports."""
     setting = db.get(RuleSetting, rule_id)
     if setting is None:
         raise HTTPException(
@@ -53,5 +55,13 @@ def update_rule(
     setting.enabled = update.enabled
     setting.updated_at = datetime.now(UTC)
     db.commit()
+    db.refresh(setting)
+
+    completed_ids = db.scalars(
+        select(EvidenceImport.id).where(EvidenceImport.status == "Completed")
+    ).all()
+    for evidence_id in completed_ids:
+        evaluate_rules(db, evidence_id)
+
     db.refresh(setting)
     return _to_response(setting)

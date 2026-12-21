@@ -13,7 +13,13 @@ def configure_key(settings: Settings) -> None:
 def test_api_routes_require_the_key(client: TestClient, settings: Settings) -> None:
     configure_key(settings)
 
-    for path in ("/api/v1/scans", "/api/v1/config", "/api/v1/rules", "/api/v1/evidence"):
+    for path in (
+        "/api/v1/scans",
+        "/api/v1/config",
+        "/api/v1/overview",
+        "/api/v1/rules",
+        "/api/v1/evidence",
+    ):
         assert client.get(path).status_code == 401, path
 
 

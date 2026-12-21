@@ -7,11 +7,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.workers import evidence_worker
 
-CSV = "Date,To,Amount,UPI Ref No\n" "01/12/2026,Shop,100.00,R1\n" "02/12/2026,Shop,100.00,R2\n"
+CSV = "Date,To,Amount,UPI Ref No\n01/12/2026,Shop,100.00,R1\n02/12/2026,Shop,100.00,R2\n"
 
-DUPLICATE_CSV = (
-    "Date,To,Amount,UPI Ref No\n" "01/12/2026,Shop,100.00,R9\n" "01/12/2026,Shop,100.00,R9\n"
-)
+DUPLICATE_CSV = "Date,To,Amount,UPI Ref No\n01/12/2026,Shop,100.00,R9\n01/12/2026,Shop,100.00,R9\n"
 
 
 def upload(client: TestClient, content: str = CSV):

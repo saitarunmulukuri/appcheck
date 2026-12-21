@@ -31,8 +31,9 @@ findings with a severity filter, and a print-friendly report view.
 4. When Windows Firewall asks, allow Node.js on **private networks only**.
 5. On the phone open `http://<PC-IP>:5173`.
 
-Warnings: there is no login yet, so anyone on the network can use the page while it
-runs - use your own hotspot or a trusted network and stop the dev server afterwards.
+Warnings: access is protected by one shared API key (enter it in Settings), not
+individual accounts - anyone with the key can view or delete test data while the server
+runs. Use your own hotspot or a trusted network and stop the dev server afterwards.
 Upload only APKs you are authorised to analyse. Keep the PC awake and Docker running.
 
 ## Android APK (Capacitor)
@@ -72,17 +73,20 @@ Important: the bundled APK has no Vite proxy, so without `adb reverse` (or a
 
 ## Screens to screenshot for the presentation
 
-1. **Upload** - the "Upload APK for Analysis" card with the dashed drop area, a chosen
-   APK's real name and size and the "Ready to analyse" tag, plus the note with the real
-   limit ("Static analysis only. Max 300 MiB").
-2. **Scan progress** - status badge and the vertical step list while a scan runs
-   (Queued/Validating ticked, Scanning with the spinner) and after it completes.
-3. **Results (phone)** - the "<level> risk (indicative)" badge, the five severity
-   count tiles and finding cards with severity tag, title and recommended fix.
-4. **Findings filtered** - the severity chips with real counts, one severity selected.
-5. **Desktop dashboard** - header bar, Dashboard/Scans tabs, stat cards (total scans,
-   recent scans, severity counts) and the findings table with all six columns.
-6. **Search** - the findings table filtered by a search term.
-7. **Report view** - the print-friendly report (use Export Report), including the
-   limitations section.
-8. Optional: the same page on the phone at 360 px width.
+1. **Overview** - totals across scans and evidence, severity distribution, recent scans
+   and apps.
+2. **Upload** - the dashed drop area with a chosen APK's real name and size, the
+   "Ready to analyse" tag and the real limit ("Static analysis only. Max 300 MiB").
+3. **Scan detail** - status, indicative risk level, severity tiles and the findings
+   table/cards with severity filter.
+4. **Assessment tab** - payment rules with MASVS mapping and the coverage grid.
+5. **Report** - the structured, print-friendly APK report (use Print / Save as PDF).
+6. **Transaction evidence** - an imported statement with its transactions, filters and
+   fraud indicators for review.
+7. **Transaction detail** - one transaction with its indicators and cross-source
+   matches.
+8. **Forensic report** - the printable statement report.
+9. **Fraud rules** - the six togglable indicator rules.
+10. **Settings** - API connection, system readiness and known limitations.
+11. Optional: the same pages on a phone at 390 px width, including the navigation
+    drawer.

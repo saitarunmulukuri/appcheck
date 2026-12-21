@@ -1,10 +1,10 @@
 import { statusState } from '@/lib/api'
 
 const styles: Record<string, string> = {
-  queued: 'border-slate-300 bg-slate-100 text-slate-700',
-  scanning: 'border-sky-300 bg-sky-100 text-sky-700',
-  completed: 'border-green-300 bg-green-100 text-green-700',
-  failed: 'border-red-300 bg-red-100 text-red-700',
+  queued: 'border-border bg-transparent text-muted-foreground',
+  scanning: 'border-foreground/40 bg-transparent text-foreground',
+  completed: 'border-border bg-secondary text-foreground',
+  failed: 'border-foreground bg-foreground text-background',
 }
 
 const labels: Record<string, string> = {
@@ -14,13 +14,7 @@ const labels: Record<string, string> = {
   failed: 'Failed',
 }
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
   const state = statusState(status)
-  return (
-    <span
-      className={`inline-flex min-h-7 items-center rounded-full border px-3 text-xs font-medium ${styles[state]}`}
-    >
-      {labels[state]}
-    </span>
-  )
+  return <span className={`badge ${styles[state]}`}>{label ?? labels[state]}</span>
 }

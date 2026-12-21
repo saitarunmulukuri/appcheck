@@ -242,3 +242,50 @@ def test_rules_endpoint_lists_and_toggles(
     assert updated.status_code == 200
     assert updated.json()["enabled"] is False
     assert client.patch("/api/v1/rules/unknown", json={"enabled": True}).status_code == 404
+
+
+def test_toggling_a_rule_refreshes_existing_flags(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    with session_factory() as session:
+        seed_rules(session)
+        evidence = add_evidence(session, "a")
+        add_transaction(session, evidence, reference="R1")
+        add_transaction(session, evidence, reference="R1")
+        session.commit()
+        evaluate_rules(session, evidence)
+
+    with session_factory() as session:
+        assert flag_counts(session)["duplicate_reference"] == 2
+
+    disabled = client.patch("/api/v1/rules/duplicate_reference", json={"enabled": False})
+    assert disabled.status_code == 200
+    with session_factory() as session:
+        assert flag_counts(session)["duplicate_reference"] == 0
+
+    enabled = client.patch("/api/v1/rules/duplicate_reference", json={"enabled": True})
+    assert enabled.status_code == 200
+    with session_factory() as session:
+        assert flag_counts(session)["duplicate_reference"] == 2
+
+
+def test_correlate_endpoint_refreshes_flags(
+    client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    with session_factory() as session:
+        seed_rules(session)
+        first = add_evidence(session, "a")
+        second = add_evidence(session, "b")
+        add_transaction(session, first, reference="R1", amount=10000)
+        add_transaction(session, second, reference="R1", amount=25000)
+        session.commit()
+
+    with session_factory() as session:
+        assert flag_counts(session)["amount_mismatch"] == 0
+
+    response = client.post(f"/api/v1/evidence/{first}/correlate")
+
+    assert response.status_code == 200
+    assert response.json() == {"links_created": 1}
+    with session_factory() as session:
+        assert flag_counts(session)["amount_mismatch"] == 1

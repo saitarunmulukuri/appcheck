@@ -10,7 +10,7 @@ from app.models.evidence import EvidenceImport
 from app.services.statement_parsers.csv_parser import StatementParseError
 from app.workers import evidence_worker
 
-CSV = "Date,To,Amount,UPI Ref No\n" "01/12/2026,Shop,100.00,R1\n" "02/12/2026,Ramesh,50.00,R2\n"
+CSV = "Date,To,Amount,UPI Ref No\n01/12/2026,Shop,100.00,R1\n02/12/2026,Ramesh,50.00,R2\n"
 
 
 def upload(client: TestClient, content: bytes = CSV.encode(), filename: str = "statement.csv"):

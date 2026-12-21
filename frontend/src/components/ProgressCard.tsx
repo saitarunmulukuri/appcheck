@@ -33,10 +33,10 @@ function badgeLabel(status: string): string {
 }
 
 const badgeStyles: Record<string, string> = {
-  Queued: 'border-slate-300 bg-slate-100 text-slate-700',
-  'In progress': 'border-sky-300 bg-sky-100 text-sky-700',
-  Completed: 'border-green-300 bg-green-100 text-green-700',
-  Failed: 'border-red-300 bg-red-100 text-red-700',
+  Queued: 'border-border bg-transparent text-muted-foreground',
+  'In progress': 'border-foreground/50 bg-transparent text-foreground',
+  Completed: 'border-border bg-secondary text-foreground',
+  Failed: 'border-foreground bg-foreground text-background',
 }
 
 export function ProgressCard({ status }: { status: string }) {
@@ -45,15 +45,17 @@ export function ProgressCard({ status }: { status: string }) {
   const label = badgeLabel(status)
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
+    <section className="card p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold">Scan progress</h2>
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-medium ${badgeStyles[label] ?? ''}`}
-        >
-          {label}
-        </span>
+        <h2 className="card-title text-base">Scan progress</h2>
+        <span className={`badge ${badgeStyles[label] ?? ''}`}>{label}</span>
       </div>
+
+      {!failed && status !== 'Completed' ? (
+        <div className="-mt-2 mb-4 h-0.5 w-full overflow-hidden bg-secondary" aria-hidden="true">
+          <div className="h-full w-1/4 animate-indeterminate bg-foreground" />
+        </div>
+      ) : null}
 
       <ol className="space-y-3">
         {STEPS.map((step, index) => {
@@ -62,12 +64,12 @@ export function ProgressCard({ status }: { status: string }) {
           return (
             <li key={step} className="flex items-center gap-3">
               <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center border font-mono text-xs font-medium ${
                   done
-                    ? 'border-green-300 bg-green-100 text-green-700'
+                    ? 'border-foreground bg-foreground text-background'
                     : active
-                      ? 'border-sky-300 bg-sky-100 text-sky-700'
-                      : 'border-border bg-secondary text-muted-foreground'
+                      ? 'border-foreground bg-transparent text-foreground'
+                      : 'border-border bg-transparent text-muted-foreground'
                 }`}
               >
                 {done ? (
@@ -83,9 +85,13 @@ export function ProgressCard({ status }: { status: string }) {
                 )}
               </span>
               <span
-                className={
-                  active ? 'font-medium text-foreground' : done ? '' : 'text-muted-foreground'
-                }
+                className={`text-sm ${
+                  active
+                    ? 'font-medium text-foreground'
+                    : done
+                      ? 'text-foreground'
+                      : 'text-muted-foreground'
+                }`}
               >
                 {step}
               </span>

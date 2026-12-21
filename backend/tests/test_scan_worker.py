@@ -7,6 +7,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.routes import scans as scans_module
 from app.core.config import Settings
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
@@ -191,6 +192,27 @@ def test_upload_enqueues_scan_job(
     assert func is scan_worker.run_scan
     assert args == (scan_id,)
     assert kwargs == {"job_id": scan_id, "job_timeout": 3600}
+
+
+def test_scan_runs_inline_when_queue_is_down_and_sync_fallback_is_on(
+    client: TestClient,
+    queue: Any,
+    settings: Settings,
+    make_apk,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings.sync_fallback = True
+    queue.fail_with = RedisError("redis is down")
+    ran: list[str] = []
+    monkeypatch.setattr(scans_module, "run_scan", lambda scan_id: ran.append(scan_id))
+
+    response = client.post(
+        "/api/v1/scans",
+        files={"file": ("sample.apk", make_apk(), "application/vnd.android.package-archive")},
+    )
+
+    assert response.status_code == 202
+    assert ran == [response.json()["scan_id"]]
 
 
 def test_upload_returns_503_and_cleans_up_when_queue_unavailable(

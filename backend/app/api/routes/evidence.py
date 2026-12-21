@@ -25,6 +25,7 @@ from app.schemas.fraud import FraudFlagResponse
 from app.services import correlation_service, evidence_service
 from app.services.evidence_analysis import build_evidence_report
 from app.services.evidence_service import DuplicateEvidenceError, EvidenceValidationError
+from app.services.fraud_rules import evaluate_rules
 from app.workers.evidence_worker import parse_evidence
 from app.workers.queue import get_queue
 
@@ -179,6 +180,8 @@ def correlate_evidence(
     if evidence_service.get_import(db, evidence_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
     created = correlation_service.correlate_transactions(db, evidence_id=evidence_id)
+    # Re-evaluate indicator rules so the UI can truthfully say indicators were refreshed.
+    evaluate_rules(db, evidence_id)
     return CorrelateResponse(links_created=created)
 
 

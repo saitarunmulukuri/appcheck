@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  publicDir: process.env.VITE_BUNDLED_ANDROID === '1' ? false : 'public',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -14,8 +15,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
-      '/health': 'http://127.0.0.1:8000',
+      '/api': process.env.PAYSHIELD_API_PROXY ?? 'http://127.0.0.1:8000',
+      '/health': process.env.PAYSHIELD_API_PROXY ?? 'http://127.0.0.1:8000',
     },
   },
   test: {

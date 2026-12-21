@@ -204,6 +204,26 @@ def test_retry_allowed_after_failed_scan(
     assert second.json()["scan_id"] != first["scan_id"]
 
 
+def test_failed_scan_exposes_its_error_reason(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    make_apk: Callable[..., bytes],
+) -> None:
+    created = upload(client, make_apk()).json()
+    with session_factory() as session:
+        scan = session.get(Scan, created["scan_id"])
+        assert scan is not None
+        scan.status = ScanStatus.FAILED.value
+        scan.error = "ConnectError: the scanner did not answer"
+        session.commit()
+
+    response = client.get(f"/api/v1/scans/{created['scan_id']}")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "Failed"
+    assert response.json()["error"] == "ConnectError: the scanner did not answer"
+
+
 def test_rejected_upload_leaves_no_partial_files(
     client: TestClient, settings: Settings, make_apk: Callable[..., bytes]
 ) -> None:

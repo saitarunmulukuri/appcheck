@@ -1,308 +1,307 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense } from 'react'
+import { KeyRound, SearchX, WifiOff } from 'lucide-react'
 
-import { AppsList } from '@/components/AppsList'
-import { ApiKeyCard } from '@/components/ApiKeyCard'
-import { FindingsTable } from '@/components/FindingsTable'
-import { Footer } from '@/components/Footer'
-import { Header } from '@/components/Header'
-import { ProgressCard } from '@/components/ProgressCard'
-import { ResultsPanel } from '@/components/ResultsPanel'
-import { ScansTab } from '@/components/ScansTab'
-import { UploadCard } from '@/components/UploadCard'
-import { ReportPage } from '@/pages/ReportPage'
+import { AppShell, type ShellNotice } from '@/components/AppShell'
+import { EmptyState, LoadingState } from '@/components/States'
+import { AppsPage } from '@/pages/AppsPage'
 import { EvidencePage } from '@/pages/EvidencePage'
-import {
-  type Finding,
-  type Scan,
-  type Summary,
-  deleteScan,
-  getConfig,
-  getFindings,
-  getScan,
-  getSummary,
-  isTerminal,
-  listScans,
-  uploadApk,
-} from '@/lib/api'
-import { diffFindings } from '@/lib/diff'
+import { OverviewPage } from '@/pages/OverviewPage'
+import { RulesPage } from '@/pages/RulesPage'
+import { ScanDetailPage } from '@/pages/ScanDetailPage'
+import { ScansPage } from '@/pages/ScansPage'
+import { type ApiConnectionStatus, SettingsPage } from '@/pages/SettingsPage'
+import { TransactionDetailPage } from '@/pages/TransactionDetailPage'
+import { UploadPage } from '@/pages/UploadPage'
+import { ApiError, errorMessage, getConfig, uploadApk } from '@/lib/api'
+import { navigate, useRoute } from '@/lib/router'
+import { documentTitle } from '@/lib/titles'
 
-type Tab = 'dashboard' | 'apps' | 'evidence' | 'scans'
+// The two report pages are heavy and rarely the first screen: load them on demand.
+const ReportPage = lazy(() =>
+  import('@/pages/ReportPage').then((module) => ({ default: module.ReportPage })),
+)
+const EvidenceReportPage = lazy(() =>
+  import('@/pages/EvidenceReportPage').then((module) => ({ default: module.EvidenceReportPage })),
+)
 
-const ACTIVE_REFRESH_MS = 3000
+type ScopedNotice = ShellNotice & { path?: string }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('dashboard')
-  const [reportScanId, setReportScanId] = useState<string | null>(null)
-  const [scans, setScans] = useState<Scan[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Scan | null>(null)
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const [findings, setFindings] = useState<Finding[]>([])
-  const [previousFindings, setPreviousFindings] = useState<Finding[] | null>(null)
-  const [counts, setCounts] = useState<Record<string, number>>({})
-  const [severity, setSeverity] = useState('')
+  const route = useRoute()
+  const [apiStatus, setApiStatus] = useState<ApiConnectionStatus>('checking')
   const [maxBytes, setMaxBytes] = useState<number | null>(null)
-  const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [uploadError, setUploadError] = useState('')
+  const [notice, setNotice] = useState<ScopedNotice | null>(null)
+  const lastEvidenceIdRef = useRef<string | null>(null)
 
-  const refreshScans = useCallback(async () => {
+  const checkConfig = useCallback(async () => {
+    setApiStatus('checking')
     try {
-      const page = await listScans()
-      setScans(page.items)
+      const config = await getConfig()
+      setMaxBytes(config.max_apk_size_bytes)
+      setApiStatus('ok')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load scans')
-    }
-  }, [])
-
-  const loadFindings = useCallback(async (scanId: string, filter: string) => {
-    try {
-      const page = await getFindings(scanId, filter || undefined)
-      setFindings(page.items)
-      setCounts(page.severity_counts)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load findings')
-    }
-  }, [])
-
-  const loadSelected = useCallback(
-    async (scanId: string) => {
-      try {
-        const [latest, risk] = await Promise.all([getScan(scanId), getSummary(scanId)])
-        setSelected(latest)
-        setSummary(risk)
-        if (isTerminal(latest.status)) {
-          await loadFindings(scanId, severity)
-        }
-        return latest
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load the scan')
-        return null
+      if (err instanceof ApiError && err.status === 401) {
+        setApiStatus('unauthorized')
+      } else {
+        setApiStatus('unavailable')
       }
-    },
-    [severity, loadFindings],
-  )
+    }
+  }, [])
 
   useEffect(() => {
-    void refreshScans()
-    getConfig()
-      .then((config) => setMaxBytes(config.max_apk_size_bytes))
-      .catch(() => setError('Could not load the API configuration'))
-  }, [refreshScans])
+    void checkConfig()
+  }, [checkConfig])
 
   useEffect(() => {
-    if (!selectedId) {
-      return
-    }
-    void loadSelected(selectedId)
-  }, [selectedId, loadSelected])
+    document.title = documentTitle(route)
+  }, [route])
 
-  useEffect(() => {
-    if (!selected || isTerminal(selected.status)) {
-      return
-    }
-    const timer = window.setInterval(() => {
-      void loadSelected(selected.scan_id).then((latest) => {
-        if (latest && isTerminal(latest.status)) {
-          void refreshScans()
-        }
-      })
-    }, ACTIVE_REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [selected, loadSelected, refreshScans])
-
-  useEffect(() => {
-    if (!selected || !isTerminal(selected.status)) {
-      setPreviousFindings(null)
-      return
-    }
-    const appKey = selected.package_name ?? selected.application_name ?? selected.filename
-    const previous = scans
-      .filter(
-        (scan) =>
-          (scan.package_name ?? scan.application_name ?? scan.filename) === appKey &&
-          scan.scan_id !== selected.scan_id &&
-          new Date(scan.created_at).getTime() < new Date(selected.created_at).getTime(),
-      )
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
-    if (!previous) {
-      setPreviousFindings(null)
-      return
-    }
-    let cancelled = false
-    getFindings(previous.scan_id)
-      .then((page) => {
-        if (!cancelled) {
-          setPreviousFindings(page.items)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setPreviousFindings(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [selected, scans])
-
-  const diff = diffFindings(findings, previousFindings)
-
-  const onUpload = async (file: File): Promise<boolean> => {
+  const onUpload = useCallback(async (file: File): Promise<boolean> => {
     setUploading(true)
-    setError('')
+    setProgress(0)
+    setUploadError('')
+    setNotice(null)
     try {
-      const scan = await uploadApk(file)
-      setTab('dashboard')
-      setSelectedId(scan.scan_id)
-      setSeverity('')
-      await refreshScans()
+      const scan = await uploadApk(file, (percent) => setProgress(percent))
+      const target = `/scans/${scan.scan_id}`
+      navigate(target)
+      setNotice({
+        kind: 'success',
+        path: target,
+        message:
+          scan.status === 'Completed'
+            ? `Uploaded "${file.name}". The scan finished and results are shown below.`
+            : `Uploaded "${file.name}". The scan is ${scan.status.toLowerCase()} and this page updates automatically.`,
+      })
       return true
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed')
+      if (err instanceof ApiError && err.status === 409) {
+        const detail =
+          err.detail && typeof err.detail === 'object'
+            ? (err.detail as { scan_id?: unknown })
+            : null
+        const existingId = detail && typeof detail.scan_id === 'string' ? detail.scan_id : null
+        if (existingId) {
+          const target = `/scans/${existingId}`
+          navigate(target)
+          setNotice({
+            kind: 'info',
+            path: target,
+            message: 'This APK was already uploaded. Showing the existing scan instead.',
+          })
+          return true
+        }
+        setUploadError('This APK was already uploaded. Open it from scan history.')
+        return false
+      }
+      if (err instanceof ApiError && err.status === 401) {
+        setApiStatus('unauthorized')
+        return false
+      }
+      if (err instanceof ApiError && err.status === 503) {
+        setUploadError(
+          /scanner/i.test(err.message)
+            ? 'The APK scanner is unavailable right now, so the scan could not start. Check the system status in Settings and try again.'
+            : 'The scan queue is unavailable right now, so the APK could not be queued. Try again shortly.',
+        )
+        return false
+      }
+      setUploadError(errorMessage(err, 'Upload failed. Try again.'))
       return false
     } finally {
       setUploading(false)
+      setProgress(null)
     }
-  }
+  }, [])
 
-  const onSeverity = async (value: string) => {
-    setSeverity(value)
-    if (selectedId) {
-      await loadFindings(selectedId, value)
-    }
-  }
+  const first = route.segments[0] ?? ''
+  const isSettings = first === 'settings'
 
-  const onDeleteScan = async (scanId: string) => {
-    if (!window.confirm('Remove this scan, its APK and its report?')) {
-      return
+  const visibleNotice =
+    notice && (!notice.path || notice.path === route.path)
+      ? { kind: notice.kind, message: notice.message }
+      : null
+
+  const navigateEvidence = useCallback((id: string | null) => {
+    navigate(id ? `/evidence/${encodeURIComponent(id)}` : '/evidence')
+  }, [])
+
+  const openTransaction = useCallback((transactionId: number) => {
+    navigate(`/transactions/${transactionId}`)
+  }, [])
+
+  function renderRoute() {
+    if (route.path === '/') {
+      return <OverviewPage />
     }
-    try {
-      await deleteScan(scanId)
-      if (selectedId === scanId) {
-        setSelectedId(null)
-        setSelected(null)
-        setSummary(null)
-        setFindings([])
-        setCounts({})
+    if (route.path === '/upload') {
+      return (
+        <UploadPage
+          maxBytes={maxBytes}
+          uploading={uploading}
+          progress={progress}
+          error={uploadError}
+          onUpload={onUpload}
+        />
+      )
+    }
+    if (route.path === '/scans') {
+      return <ScansPage />
+    }
+    if (route.path === '/apps') {
+      return <AppsPage uploading={uploading} onUpload={onUpload} />
+    }
+    if (route.path === '/rules') {
+      return <RulesPage />
+    }
+
+    if (first === 'scans' && route.segments.length === 2 && route.segments[1]) {
+      return <ScanDetailPage key={route.segments[1]} scanId={route.segments[1]} />
+    }
+    if (first === 'scans' && route.segments.length === 3 && route.segments[2] === 'report') {
+      const scanId = route.segments[1]
+      return (
+        <Suspense fallback={<LoadingState label="Loading report..." />}>
+          <ReportPage key={scanId} scanId={scanId} onBack={() => navigate(`/scans/${scanId}`)} />
+        </Suspense>
+      )
+    }
+
+    if (route.path === '/evidence') {
+      return (
+        <EvidencePage onSelectEvidence={navigateEvidence} onOpenTransaction={openTransaction} />
+      )
+    }
+    if (first === 'evidence' && route.segments.length === 2 && route.segments[1]) {
+      return (
+        <EvidencePage
+          evidenceId={route.segments[1]}
+          onSelectEvidence={navigateEvidence}
+          onOpenTransaction={openTransaction}
+        />
+      )
+    }
+    if (first === 'evidence' && route.segments.length === 3 && route.segments[2] === 'report') {
+      return (
+        <Suspense fallback={<LoadingState label="Loading forensic report..." />}>
+          <EvidenceReportPage key={route.segments[1]} evidenceId={route.segments[1]} />
+        </Suspense>
+      )
+    }
+
+    if (first === 'transactions' && route.segments.length === 2 && route.segments[1]) {
+      const raw = route.segments[1]
+      const transactionId = /^\d+$/.test(raw) ? Number(raw) : NaN
+      if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
+        return (
+          <EmptyState
+            headingLevel={1}
+            icon={<SearchX className="h-5 w-5" aria-hidden="true" />}
+            title="Transaction not found"
+            description="The transaction link is not valid. Return to the evidence list and open a transaction again."
+            action={
+              <a href="#/evidence" className="btn btn-secondary btn-sm">
+                Back to transaction evidence
+              </a>
+            }
+          />
+        )
       }
-      await refreshScans()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove the scan')
+      return (
+        <TransactionDetailPage
+          key={transactionId}
+          transactionId={transactionId}
+          onEvidenceLoaded={(id) => {
+            lastEvidenceIdRef.current = id
+          }}
+          onBack={() =>
+            navigate(
+              lastEvidenceIdRef.current
+                ? `/evidence/${encodeURIComponent(lastEvidenceIdRef.current)}`
+                : '/evidence',
+            )
+          }
+        />
+      )
     }
-  }
 
-  const openScan = (scanId: string) => {
-    setTab('dashboard')
-    setSelectedId(scanId)
-  }
-
-  if (reportScanId) {
     return (
-      <div className="flex min-h-screen flex-col">
-        <Header />
-        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-          <ReportPage scanId={reportScanId} onBack={() => setReportScanId(null)} />
-        </div>
-        <Footer />
-      </div>
+      <EmptyState
+        headingLevel={1}
+        icon={<SearchX className="h-5 w-5" aria-hidden="true" />}
+        title="Page not found"
+        description="The page you asked for does not exist. Use the navigation to continue."
+        action={
+          <a href="#/" className="btn btn-secondary btn-sm">
+            Back to overview
+          </a>
+        }
+      />
     )
   }
 
+  function renderContent() {
+    if (isSettings) {
+      return (
+        <SettingsPage
+          apiStatus={apiStatus}
+          maxApkBytes={maxBytes}
+          onRefreshStatus={() => void checkConfig()}
+          onKeySaved={() => void checkConfig()}
+        />
+      )
+    }
+
+    if (apiStatus === 'checking') {
+      return <LoadingState label="Connecting to the PayShield API..." />
+    }
+
+    if (apiStatus === 'unauthorized') {
+      return (
+        <EmptyState
+          headingLevel={1}
+          icon={<KeyRound className="h-5 w-5" aria-hidden="true" />}
+          title="API key required"
+          description="The PayShield API rejected the request because the API key is missing or invalid. Enter the shared key in Settings to continue."
+          action={
+            <a href="#/settings" className="btn btn-primary btn-sm">
+              Open settings
+            </a>
+          }
+        />
+      )
+    }
+
+    if (apiStatus === 'unavailable') {
+      return (
+        <EmptyState
+          headingLevel={1}
+          icon={<WifiOff className="h-5 w-5" aria-hidden="true" />}
+          title="Cannot reach the PayShield API"
+          description="Check your connection and that the backend service is running, then try again."
+          action={
+            <button
+              type="button"
+              onClick={() => void checkConfig()}
+              className="btn btn-primary btn-sm"
+            >
+              Retry
+            </button>
+          }
+        />
+      )
+    }
+
+    return renderRoute()
+  }
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <Header />
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-        <nav className="mb-6 flex gap-2 print:hidden" aria-label="Main">
-          {(['dashboard', 'apps', 'evidence', 'scans'] as const).map((value) => (
-            <button
-              key={value}
-              onClick={() => setTab(value)}
-              className={`min-h-11 rounded-lg px-4 text-sm font-medium capitalize ${
-                tab === value
-                  ? 'bg-primary text-primary-foreground'
-                  : 'border border-border bg-card'
-              }`}
-            >
-              {value}
-            </button>
-          ))}
-        </nav>
-
-        {error ? (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <span className="break-words">{error}</span>
-            <button
-              onClick={() => setError('')}
-              className="min-h-11 rounded-md border border-red-300 px-4"
-            >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-
-        {tab === 'scans' ? (
-          <ScansTab
-            scans={scans}
-            onOpen={openScan}
-            onDelete={(scanId) => void onDeleteScan(scanId)}
-          />
-        ) : null}
-
-        {tab === 'apps' ? (
-          <AppsList
-            scans={scans}
-            uploading={uploading}
-            onOpen={openScan}
-            onUpload={onUpload}
-            onDelete={(scanId) => void onDeleteScan(scanId)}
-          />
-        ) : null}
-
-        {tab === 'evidence' ? <EvidencePage /> : null}
-
-        {tab === 'dashboard' ? (
-          <div className="space-y-6">
-            <UploadCard maxBytes={maxBytes} uploading={uploading} error="" onUpload={onUpload} />
-
-            {selected ? <ProgressCard status={selected.status} /> : null}
-
-            {selected && isTerminal(selected.status) && summary ? (
-              <>
-                <div className="md:hidden">
-                  <ResultsPanel
-                    riskLevel={summary.risk_level}
-                    counts={counts}
-                    findings={findings}
-                    severity={severity}
-                    onSeverityChange={(value) => void onSeverity(value)}
-                    diff={diff}
-                  />
-                </div>
-                <div className="hidden md:block">
-                  <FindingsTable
-                    findings={findings}
-                    counts={counts}
-                    severity={severity}
-                    onSeverityChange={(value) => void onSeverity(value)}
-                    onExport={() => setReportScanId(selected.scan_id)}
-                    exportDisabled={false}
-                    diff={diff}
-                  />
-                </div>
-              </>
-            ) : null}
-
-            {!selected ? (
-              <p className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground shadow-sm">
-                No scan selected yet. Upload an APK to begin.
-              </p>
-            ) : null}
-
-            <ApiKeyCard />
-          </div>
-        ) : null}
-      </div>
-      <Footer />
-    </div>
+    <AppShell path={route.path} notice={visibleNotice} onDismissNotice={() => setNotice(null)}>
+      {renderContent()}
+    </AppShell>
   )
 }

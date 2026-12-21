@@ -12,7 +12,10 @@ from app.models.scan import Scan
 
 UPLOAD_URL = "/api/v1/scans"
 APK_MEDIA_TYPE = "application/vnd.android.package-archive"
-MESSAGE = "APK scanner unavailable in this deployment - use the local demo"
+MESSAGE = (
+    "The APK scanner is unavailable, so this scan could not start. "
+    "Check the system status in Settings."
+)
 
 
 def upload(client: TestClient, content: bytes):

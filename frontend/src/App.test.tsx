@@ -1,15 +1,35 @@
-import { render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
 
 const emptyPage = { items: [], total: 0, page: 1, page_size: 50 }
+const emptyOverview = {
+  scans_total: 0,
+  scans_completed: 0,
+  scans_active: 0,
+  scans_failed: 0,
+  apps_total: 0,
+  severity_counts: {},
+  recent_scans: [],
+  apps: [],
+  evidence: { imports: 0, transactions: 0, indicators: 0 },
+}
 
-function mockFetch() {
+function mockFetch(options: { configStatus?: number } = {}) {
+  const { configStatus = 200 } = options
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes('/api/v1/config')) {
+      if (configStatus !== 200) {
+        return new Response(JSON.stringify({ detail: 'Invalid API key' }), {
+          status: configStatus,
+        })
+      }
       return new Response(JSON.stringify({ max_apk_size_bytes: 314572800 }), { status: 200 })
+    }
+    if (url.includes('/api/v1/overview')) {
+      return new Response(JSON.stringify(emptyOverview), { status: 200 })
     }
     return new Response(JSON.stringify(emptyPage), { status: 200 })
   })
@@ -17,36 +37,89 @@ function mockFetch() {
   return fetchMock
 }
 
+function goTo(hash: string) {
+  window.location.hash = hash
+  window.dispatchEvent(new Event('hashchange'))
+}
+
 describe('App', () => {
+  beforeEach(() => {
+    window.location.hash = '#/'
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
+    window.location.hash = '#/'
   })
 
-  it('renders the shell with empty states and the footer', async () => {
+  it('renders the shell with the overview, navigation and footer', async () => {
     mockFetch()
     render(<App />)
 
-    expect(screen.getByText('PayShield')).toBeInTheDocument()
-    expect(screen.getByText('Android APK Security Analyser')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Upload APK for Analysis' })).toBeInTheDocument()
-    expect(
-      await screen.findByText('No scan selected yet. Upload an APK to begin.'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Indicative results. Static analysis only.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'dashboard' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'scans' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+    expect(document.title).toBe('Overview · PayShield')
+    expect(screen.getAllByText('PayShield').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Android APK Security Analyser').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Indicative results. Static analysis only.').length).toBeGreaterThan(
+      0,
+    )
+    expect(await screen.findByText('Start with an APK or a statement')).toBeInTheDocument()
+
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    for (const label of [
+      'Overview',
+      'Upload APK',
+      'Scan history',
+      'Apps',
+      'Transaction evidence',
+      'Fraud rules',
+      'Settings',
+    ]) {
+      expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument()
+    }
   })
 
-  it('switches to the scans tab', async () => {
+  it('routes to the scan history page', async () => {
     mockFetch()
     render(<App />)
-    await screen.findByText('No scan selected yet. Upload an APK to begin.')
+    await screen.findByRole('heading', { name: 'Overview' })
 
-    const scansTab = screen.getByRole('button', { name: 'scans' })
-    scansTab.click()
+    goTo('#/scans')
+
+    expect(await screen.findByRole('heading', { name: 'Scan history' })).toBeInTheDocument()
+    expect(await screen.findByText('No scans yet')).toBeInTheDocument()
+    expect(document.title).toBe('Scan history · PayShield')
+  })
+
+  it('asks for an API key when the API rejects the request', async () => {
+    mockFetch({ configStatus: 401 })
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'API key required' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open settings' })).toHaveAttribute(
+      'href',
+      '#/settings',
+    )
+
+    goTo('#/settings')
+
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByLabelText('API key')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save key' })).toBeInTheDocument()
+  })
+
+  it('shows a retry state when the API cannot be reached', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    render(<App />)
 
     expect(
-      await screen.findByText('No scans yet. Upload an APK on the Dashboard.'),
+      await screen.findByRole('heading', { name: 'Cannot reach the PayShield API' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })

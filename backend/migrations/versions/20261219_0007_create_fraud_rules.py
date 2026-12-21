@@ -55,7 +55,7 @@ RULES = (
         "conflicting_status",
         "Conflicting status across sources",
         "Linked records from different sources report different statuses.",
-        "Check the final status in your bank statement; the app and the statement " "disagree.",
+        "Check the final status in your bank statement; the app and the statement disagree.",
     ),
 )
 

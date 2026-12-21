@@ -1,8 +1,15 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.scan import Scan
+
+SEVERITY_LEVELS = ("Critical", "High", "Medium", "Low", "Info")
+
+
+def empty_severity_counts() -> dict[str, int]:
+    """Return a zeroed severity counter with the five documented levels."""
+    return {level: 0 for level in SEVERITY_LEVELS}
 
 
 class ScanResponse(BaseModel):
@@ -19,9 +26,20 @@ class ScanResponse(BaseModel):
     version_code: int | None
     created_at: datetime
     updated_at: datetime
+    # Human-readable reason when the scan failed; null otherwise.
+    error: str | None = None
+    severity_counts: dict[str, int] = Field(default_factory=empty_severity_counts)
 
     @classmethod
-    def from_scan(cls, scan: Scan) -> "ScanResponse":
+    def from_scan(
+        cls,
+        scan: Scan,
+        severity_counts: dict[str, int] | None = None,
+    ) -> "ScanResponse":
+        counts = empty_severity_counts()
+        if severity_counts:
+            for level, count in severity_counts.items():
+                counts[level] = count
         return cls(
             scan_id=scan.id,
             sha256=scan.sha256,
@@ -34,6 +52,8 @@ class ScanResponse(BaseModel):
             version_code=scan.version_code,
             created_at=scan.created_at,
             updated_at=scan.updated_at,
+            error=scan.error,
+            severity_counts=counts,
         )
 
 

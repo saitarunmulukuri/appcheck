@@ -2,7 +2,17 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from rq import Queue
@@ -17,7 +27,13 @@ from app.models.scan_status import ScanStatus
 from app.rules.assessment import assess_payment_rules, masvs_coverage
 from app.schemas.assessment import PaymentAssessmentResponse, PaymentRuleResultResponse
 from app.schemas.finding import FindingListResponse, FindingResponse
-from app.schemas.scan import ScanListResponse, ScanResponse, ScanSummaryResponse, TriggeringFinding
+from app.schemas.scan import (
+    ScanListResponse,
+    ScanResponse,
+    ScanSummaryResponse,
+    TriggeringFinding,
+    empty_severity_counts,
+)
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
 from app.services.mobsf_client import MobsfClient
@@ -32,6 +48,21 @@ router = APIRouter(tags=["scans"])
 JOB_TIMEOUT_SECONDS = 3600
 
 
+def _severity_counts(db: Session, scan_ids: list[str]) -> dict[str, dict[str, int]]:
+    """Return zero-filled severity counts for each requested scan id."""
+    if not scan_ids:
+        return {}
+    rows = db.execute(
+        select(Finding.scan_id, Finding.severity, func.count())
+        .where(Finding.scan_id.in_(scan_ids))
+        .group_by(Finding.scan_id, Finding.severity)
+    ).all()
+    result = {scan_id: empty_severity_counts() for scan_id in scan_ids}
+    for scan_id, severity, count in rows:
+        result[str(scan_id)][str(severity)] = int(count)
+    return result
+
+
 @router.post(
     "",
     response_model=ScanResponse,
@@ -43,12 +74,16 @@ def create_scan(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
     queue: Annotated[Queue, Depends(get_queue)],
+    background_tasks: BackgroundTasks,
 ) -> ScanResponse:
     """Validate an APK upload, store it privately and create a queued scan."""
     if not check_mobsf(settings.mobsf_base_url, settings.mobsf_api_key.get_secret_value()):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="APK scanner unavailable in this deployment - use the local demo",
+            detail=(
+                "The APK scanner is unavailable, so this scan could not start. "
+                "Check the system status in Settings."
+            ),
         )
     pending: storage.PendingUpload | None = None
     try:
@@ -88,17 +123,21 @@ def create_scan(
     try:
         queue.enqueue(run_scan, scan.id, job_id=scan.id, job_timeout=JOB_TIMEOUT_SECONDS)
     except (RedisError, OSError) as exc:
-        db.delete(scan)
-        db.commit()
-        remaining = db.scalar(
-            select(func.count()).select_from(Scan).where(Scan.sha256 == scan.sha256)
-        )
-        if remaining == 0:
-            (Path(settings.upload_dir) / f"{scan.sha256}.apk").unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="The scan queue is unavailable",
-        ) from exc
+        if not settings.sync_fallback:
+            db.delete(scan)
+            db.commit()
+            remaining = db.scalar(
+                select(func.count()).select_from(Scan).where(Scan.sha256 == scan.sha256)
+            )
+            if remaining == 0:
+                (Path(settings.upload_dir) / f"{scan.sha256}.apk").unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The scan queue is unavailable",
+            ) from exc
+        # No background worker in this environment: run the real scan in the
+        # API process after the response, exactly like the evidence fallback.
+        background_tasks.add_task(run_scan, scan.id)
 
     return ScanResponse.from_scan(scan)
 
@@ -127,8 +166,9 @@ def list_scans(
 
     total = db.scalar(count_query) or 0
     items = db.scalars(query).all()
+    counts = _severity_counts(db, [scan.id for scan in items])
     return ScanListResponse(
-        items=[ScanResponse.from_scan(scan) for scan in items],
+        items=[ScanResponse.from_scan(scan, counts.get(scan.id)) for scan in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -151,7 +191,8 @@ def read_scan(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Scan not found",
         )
-    return ScanResponse.from_scan(scan)
+    counts = _severity_counts(db, [scan.id])
+    return ScanResponse.from_scan(scan, counts.get(scan.id))
 
 
 @router.get(

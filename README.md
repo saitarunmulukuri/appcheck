@@ -1,58 +1,78 @@
 # PayShield
 
-PayShield is an Android financial-application security analysis platform. It is being built
-in verified phases from `../PROJECT_SPEC.md`; this repository currently contains the
-Phase 1 foundation, the Phase 2 Docker/MobSF stack and the Phase 3 APK upload API.
+PayShield is an Android financial-application security analysis platform. It statically
+analyses authorised test APKs with MobSF, presents the results as indicators with
+confidence levels, and provides a transaction-evidence workspace for reviewing imported
+payment statements.
 
-## Current status
+Results are indicative. PayShield never executes an uploaded APK and never claims that an
+app is secure.
 
-Implemented so far:
+## What is implemented
 
-- A FastAPI backend with `GET /health/live`, `POST /api/v1/scans` and
-  `GET /api/v1/scans/{scan_id}`.
-- Safe APK validation (single `.apk`, size limit, ZIP structure, manifest, entry and
-  uncompressed-size limits, path-traversal rejection, encrypted-archive rejection).
-- Content-addressed APK storage and SHA-256 hashing.
-- A `scans` table managed by Alembic, with SQLite WAL mode and a busy timeout.
-- An RQ worker that uploads the stored APK to MobSF, runs the scan and stores the raw
-  JSON report (findings normalisation comes later).
-- A Vite + React + TypeScript frontend foundation with Tailwind CSS and shadcn-style
-  configuration (placeholder page only; the dashboard is a later phase).
-- Docker Compose with a private MobSF and Redis, and a single-file backend image that
-  runs migrations on start.
-- Python 3.12 and Node 22 tooling, tests, linting, formatting and type checking.
-
-Not implemented yet: findings extraction/normalisation, dashboard, comparison,
-reports and authentication.
+- **APK analysis:** upload one `.apk`, queue a scan, and follow its status. MobSF inspects
+  the manifest, certificate, code and embedded files without running the app.
+- **Findings and assessment:** normalised findings with severity, confidence and
+  recommended fixes; an indicative risk level; payment-rule assessment with OWASP MASVS
+  coverage; a structured printable report.
+- **Transaction evidence:** CSV statement import with SHA-256 hashing and a chain-of-
+  custody log, parsed transactions with filters, cross-source correlation, six togglable
+  fraud-indicator rules, and a printable forensic report (HTML and JSON).
+- **Dashboard:** totals across scans and evidence imports, recent scans, apps and
+  evidence counts, all read from stored data.
+- **Web UI:** responsive React application (desktop sidebar, mobile drawer) covering
+  every endpoint above, with an API-key gate, a persisted light/dark monochrome theme,
+  a command palette (Ctrl/Cmd+K) and clear empty/error/loading states.
 
 ## Stack
 
-- Frontend: React, Vite, TypeScript, Tailwind CSS, shadcn/ui configuration, Vitest and
-  React Testing Library.
-- Backend: Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy and Alembic.
-- Infra: Docker Compose, MobSF v4.7.1 (pinned by digest), Redis 7.4.2 (pinned by digest),
-  an RQ worker, and named volumes for the SQLite database, uploads and raw reports.
-- Future phases: PostgreSQL and Playwright PDF reports.
+- Frontend: React 19, Vite, TypeScript, Tailwind CSS, Vitest and React Testing Library.
+- Backend: Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic and RQ.
+- Analysis and queue: MobSF v4.7.1 and Redis 7.4.2, both pinned by digest and private.
+- Databases: PostgreSQL in the Compose/Render deployments, SQLite for local runs and tests.
 
 ## Repository layout
 
 ```text
 backend/            FastAPI application, tests, Alembic migrations and Docker image
 frontend/           Vite React application and frontend tooling
-docs/               Architecture and MobSF API notes
+docs/               Architecture, MobSF API notes and phase reports
 scripts/            Read-only MobSF probe used by Compose
-docker-compose.yml  Backend, MobSF and Redis with private networks
+docker-compose.yml  Backend, worker, MobSF, Redis and PostgreSQL
 .env.example        Placeholder configuration; copy to .env locally
 PROGRESS.md         Completed and pending work
 ```
 
-## API (Phase 3)
+## API
+
+`/health/*` and `/docs` are open. Every `/api/v1/*` route requires the shared API key.
 
 | Endpoint | Method | Result |
 |---|---|---|
 | `/health/live` | GET | Liveness probe |
-| `/api/v1/scans` | POST | Upload one APK (`multipart/form-data`, field `file`); returns `202` with the scan record |
-| `/api/v1/scans/{scan_id}` | GET | Returns the scan's status and timestamps, or `404` |
+| `/health/ready` | GET | Readiness checks for database, Redis and MobSF (`503` with the checks when degraded) |
+| `/api/v1/config` | GET | Public upload limit |
+| `/api/v1/overview` | GET | Dashboard totals across scans and evidence |
+| `/api/v1/scans` | POST | Upload one APK (`multipart/form-data`, field `file`); `202` with the scan record |
+| `/api/v1/scans` | GET | Scan history with pagination, status filter and sort |
+| `/api/v1/scans/{scan_id}` | GET | Status and timestamps, or `404` |
+| `/api/v1/scans/{scan_id}/summary` | GET | Indicative risk level and severity counts |
+| `/api/v1/scans/{scan_id}/assessment` | GET | Payment-rule assessment and MASVS coverage |
+| `/api/v1/scans/{scan_id}/findings` | GET | Paginated findings with a severity filter |
+| `/api/v1/scans/{scan_id}/report` | GET | Raw MobSF JSON report stored for the scan |
+| `/api/v1/scans/{scan_id}` | DELETE | Remove the scan and its stored files |
+| `/api/v1/evidence` | POST/GET | Import a CSV statement / list imports |
+| `/api/v1/evidence/{id}` | GET/DELETE | One import / remove it (custody history is kept) |
+| `/api/v1/evidence/{id}/transactions` | GET | Parsed transactions with direction, counterparty and amount filters |
+| `/api/v1/evidence/{id}/custody` | GET | Chain-of-custody log |
+| `/api/v1/evidence/{id}/flags` | GET | Fraud indicators for review |
+| `/api/v1/evidence/{id}/correlate` | POST | Link matching transactions across sources and refresh indicators |
+| `/api/v1/evidence/{id}/report` | GET | Print-friendly forensic report (`409` until parsing completes) |
+| `/api/v1/evidence/{id}/report.json` | GET | Forensic report data as JSON |
+| `/api/v1/transactions/{id}` | GET | Transaction with its evidence file and custody trail |
+| `/api/v1/transactions/{id}/matches` | GET | Cross-source matches for a transaction |
+| `/api/v1/rules` | GET | Fraud-indicator rules and their enabled state |
+| `/api/v1/rules/{rule_id}` | PATCH | Enable or disable a rule (indicators are rebuilt) |
 
 Upload responses:
 
@@ -68,6 +88,7 @@ Upload responses:
 | Unsafe path in filename or ZIP entry | `422` |
 | Larger than the configured limit (default 300 MiB) | `413` |
 | Duplicate APK while an active/completed scan exists | `409` with the existing `scan_id` |
+| Scan queue unavailable | `503` |
 | Unknown scan ID | `404` |
 
 Retry semantics: when the previous scan for an APK is `Failed`, a new upload creates a
@@ -95,24 +116,38 @@ docker compose up -d --build
 # API: http://127.0.0.1:8000/docs
 ```
 
-### Backend checks
+### Windows host without Docker
 
-The host Python is 3.14, while the project targets Python 3.12. Run backend checks inside
-the Docker image so the runtime matches the specification.
+When Docker is unavailable but MobSF is installed natively under `.cache/mobsf`
+(Python 3.12 + MobSF v4.7.1), this starts MobSF (`:8008`), the API (`:8010`) and the
+web UI (`:5173`):
 
 ```powershell
-docker build -t payshield-backend:dev -f backend/Dockerfile backend
-docker run --rm payshield-backend:dev sh -lc "ruff check . && ruff format --check . && mypy app && pytest -q"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-local.ps1
 ```
+
+Keys are read from `.env`; nothing secret is printed. Without Redis the API runs
+scans in-process (`SYNC_FALLBACK=true`) after returning the queued scan record.
+
+### Backend checks
+
+Use Python 3.12 (the Docker image or a matching virtual environment):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e "backend[dev]"
+cd backend
+..\.venv\Scripts\ruff check .; ..\.venv\Scripts\ruff format --check .
+..\.venv\Scripts\mypy app; ..\.venv\Scripts\pytest -q
+```
+
+Without Docker or MobSF/Redis, `SYNC_FALLBACK=true` still lets statement imports,
+reports, rules and the UI work end to end; APK scans need the MobSF scanner and the
+Redis queue.
 
 ### Frontend
 
-All npm caches, temporary files and dependencies must stay on D:.
-
 ```powershell
-$env:npm_config_cache = "D:\CoE Internship\PhonePe-Report\payshield\.cache\npm"
-$env:TEMP = "D:\CoE Internship\PhonePe-Report\payshield\.cache\tmp"
-$env:TMP = $env:TEMP
 npm --prefix frontend install
 npm --prefix frontend run lint
 npm --prefix frontend run format:check
@@ -121,18 +156,23 @@ npm --prefix frontend run test -- --run
 npm --prefix frontend run build
 ```
 
+The dev server proxies `/api` and `/health` to `PAYSHIELD_API_PROXY` (default
+`http://127.0.0.1:8000`).
+
 ## Supported uploads
 
 The initial product scope is **single `.apk` files only**. Split APKs, XAPK files and AAB
-files are not supported.
+files are not supported. Statement imports accept a single `.csv` file.
 
 ## Security and scope
 
-- Only scan APKs you are authorised to analyse. Development will use DIVA, InsecureBankv2
-  and OVAA once the scan pipeline exists.
+- Only scan APKs you are authorised to analyse. Development uses DIVA, InsecureBankv2,
+  OVAA and similar deliberately vulnerable test builds.
 - Uploaded APKs must never be executed on the backend host.
-- Automated analysis does not prove that an application is secure. Findings will be
+- Automated analysis does not prove that an application is secure. Findings are
   presented as indicators with confidence levels, not as a security guarantee.
+- Transaction flags are indicators for review, never confirmed fraud. The forensic
+  report is not independently verified as court-admissible evidence.
 - MobSF, Redis and API secrets must never be exposed to the browser or public network.
 - MobSF and Redis run on an internal Docker network with no host ports and no internet
   access; see `docs/mobsf-api.md` for the resulting limitations.
