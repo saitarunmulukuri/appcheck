@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+def origin = providers.gradleProperty('payshieldOrigin')
+    .orElse('https://payshield-frontend-three.vercel.app').get()
+if (!(origin ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?/ || origin ==~ /http:\/\/127\.0\.0\.1:[0-9]+/)) {
+    throw new GradleException('PayShield requires an HTTPS origin or an explicit loopback development address.')
+}
+
+def frontend = rootProject.file('../frontend')
+def bundledUi = layout.buildDirectory.dir('generated/payshield-ui')
+def bundleUi = tasks.register('bundlePayShieldUi', Exec) {
+    workingDir frontend
+    environment 'VITE_BUNDLED_ANDROID', '1'
+    commandLine(System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm',
+        'run', 'build', '--', '--base', '/mobile/', '--outDir', bundledUi.get().asFile.absolutePath, '--emptyOutDir')
+    inputs.dir(new File(frontend, 'src'))
+    inputs.files(fileTree(frontend) {
+        include 'index.html', '*.json', '*.ts', '*.js'
+        exclude 'node_modules/**'
+    })
+    outputs.dir(bundledUi)
+}
+
+android {
+    namespace 'com.payshield.nativeapp'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.payshield.nativeapp'
+        minSdk 30
+        targetSdk 35
+        versionCode 3
+        versionName '0.3.0'
+        buildConfigField 'String', 'PAYSHIELD_ORIGIN', '"' + origin + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    sourceSets.main.assets.srcDir(bundledUi)
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.9.0'
+}
+
+tasks.named('preBuild').configure { dependsOn bundleUi }
