@@ -59,7 +59,7 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 foreach ($name in $Package) {
   Write-Output "== $name =="
-  $remotePaths = @(& $adb shell pm path $name 2>&1) | Where-Object { $_ -match '^package:' }
+  $remotePaths = @(@(& $adb shell pm path $name 2>&1) | Where-Object { $_ -match '^package:' })
   if (-not $remotePaths) {
     Write-Warning "$name is not installed on the device"
     continue
