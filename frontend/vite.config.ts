@@ -3,8 +3,25 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
+// The native Android shell loads <origin>/mobile/index.html. In development the
+// phone reaches this dev server through `adb reverse tcp:8010 tcp:5173`, so the
+// /mobile prefix is rewritten to the normal app paths here.
+function mobileUiPath() {
+  return {
+    name: 'mobile-ui-path',
+    configureServer(server: { middlewares: { use: (handler: (req: { url?: string }, res: unknown, next: () => void) => void) => void } }) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url && req.url.startsWith('/mobile/')) {
+          req.url = req.url.slice('/mobile'.length)
+        }
+        next()
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), mobileUiPath()],
   publicDir: process.env.VITE_BUNDLED_ANDROID === '1' ? false : 'public',
   resolve: {
     alias: {
