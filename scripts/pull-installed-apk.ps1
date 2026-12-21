@@ -3,15 +3,19 @@
   Pull installed APKs from a USB-connected Android device and submit them to PayShield.
 
 .DESCRIPTION
-  For each package: `adb shell pm path` finds the base APK, `adb pull` copies it
-  locally, then it is uploaded to POST /api/v1/scans. Split installs are pulled
+  Lists every installed app on request; with -Package it pulls each chosen app's
+  base APK via adb and uploads it to POST /api/v1/scans. Split installs are pulled
   as their base APK only and flagged, because PayShield accepts single APKs.
+  Only scan apps you are authorised to analyse.
 
+.EXAMPLE
+  .\pull-installed-apk.ps1 -List
 .EXAMPLE
   .\pull-installed-apk.ps1 -Package com.example.app, oversecured.ovaa
 #>
 param(
-  [Parameter(Mandatory = $true)][string[]]$Package,
+  [string[]]$Package = @(),
+  [switch]$List,
   [string]$ApiBase = 'http://127.0.0.1:8000',
   [string]$ApiKey = $env:PAYSHIELD_API_KEY,
   [string]$OutDir = "$PSScriptRoot\..\.cache\pulled-apks"
@@ -24,6 +28,22 @@ if (-not (Test-Path -LiteralPath $adb)) {
   $adb = 'adb'
 }
 
+$devices = & $adb devices | Select-String 'device$'
+if (-not $devices) {
+  throw 'No USB device: connect the phone with USB debugging enabled (adb devices must show "device").'
+}
+
+if ($List -or $Package.Count -eq 0) {
+  Write-Output 'Third-party (user installed) apps:'
+  & $adb shell pm list packages -3 | ForEach-Object { '  ' + ($_ -replace 'package:', '') }
+  Write-Output ''
+  Write-Output 'All apps, including system:'
+  & $adb shell pm list packages | ForEach-Object { '  ' + ($_ -replace 'package:', '') }
+  Write-Output ''
+  Write-Output 'Nothing scanned. Pass -Package <names> to scan, e.g. -Package com.example.app'
+  return
+}
+
 if (-not $ApiKey) {
   $envFile = Join-Path $PSScriptRoot '..\.env'
   if (Test-Path -LiteralPath $envFile) {
@@ -33,11 +53,6 @@ if (-not $ApiKey) {
 }
 if (-not $ApiKey) {
   throw 'No API key: set PAYSHIELD_API_KEY or pass -ApiKey.'
-}
-
-$devices = & $adb devices | Select-String 'device$'
-if (-not $devices) {
-  throw 'No USB device: connect the phone with USB debugging enabled (adb devices must show "device").'
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
