@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <queries>
+        <package android:name="jakhar.aseem.diva"/>
+        <package android:name="com.android.insecurebankv2"/>
+        <package android:name="oversecured.ovaa"/>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>

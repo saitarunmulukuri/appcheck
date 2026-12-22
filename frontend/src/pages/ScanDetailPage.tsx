@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import {
   AlertTriangle,
@@ -83,6 +83,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   const [previousFindings, setPreviousFindings] = useState<Finding[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [resultsLoading, setResultsLoading] = useState(false)
+  const [assessmentLoading, setAssessmentLoading] = useState(false)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<DetailTab>(tabFromUrl)
@@ -95,16 +96,28 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     navigate(`/scans/${scanId}${next === 'findings' ? '' : `?tab=${next}`}`, { replace: true })
   }
 
-  const loadResults = useCallback(
-    async (current: Scan) => {
-      const [risk, findingPage, assessmentData] = await Promise.all([
-        getSummary(scanId),
-        getAllFindings(scanId),
-        getAssessment(scanId),
-      ])
-      setSummary(risk)
-      setFindings(findingPage.items)
-      setAssessment(assessmentData)
+  useEffect(() => {
+    if (tab !== 'assessment' || scan?.status !== 'Completed' || assessment) return
+    let cancelled = false
+    setAssessmentLoading(true)
+    void getAssessment(scanId)
+      .then((data) => {
+        if (!cancelled) setAssessment(data)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setAssessmentLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, scan?.status, assessment, scanId, reloadKey])
+
+  useEffect(() => {
+    if (!scan || scan.status !== 'Completed' || resultsLoading || !summary) return
+    let cancelled = false
+    const current = scan
+    async function loadPrevious() {
       try {
         const page = await listScans({ page: 1, pageSize: 100 })
         const key = appKeyOf(current)
@@ -119,16 +132,19 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
         if (previous) {
           const previousPage = await getAllFindings(previous.scan_id)
-          setPreviousFindings(previousPage.items)
+          if (!cancelled) setPreviousFindings(previousPage.items)
         } else {
-          setPreviousFindings(null)
+          if (!cancelled) setPreviousFindings(null)
         }
       } catch {
-        setPreviousFindings(null)
+        if (!cancelled) setPreviousFindings(null)
       }
-    },
-    [scanId],
-  )
+    }
+    void loadPrevious()
+    return () => {
+      cancelled = true
+    }
+  }, [scan, summary, resultsLoading])
 
   useEffect(() => {
     let cancelled = false
@@ -139,78 +155,66 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     setSummary(null)
     setFindings([])
     setAssessment(null)
+    setAssessmentLoading(false)
     setPreviousFindings(null)
+    setResultsLoading(false)
     setSeverity('')
-
-    const load = async () => {
-      try {
-        const current = await getScan(scanId)
-        if (cancelled) {
-          return
-        }
-        setScan(current)
-        if (current.status === 'Completed') {
-          setResultsLoading(true)
-          try {
-            await loadResults(current)
-          } finally {
-            if (!cancelled) {
-              setResultsLoading(false)
-            }
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(errorMessage(err, 'Could not load the scan.'))
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
-    }
-    void load()
+    void getScan(scanId)
+      .then((current) => {
+        if (!cancelled) setScan(current)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err, 'Could not load the scan.'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
     return () => {
       cancelled = true
     }
-  }, [scanId, reloadKey, loadResults])
+  }, [scanId, reloadKey])
 
   useEffect(() => {
-    if (!scan || isTerminal(scan.status)) {
-      return
-    }
+    if (!scan || isTerminal(scan.status)) return
     let cancelled = false
-    const timer = window.setInterval(() => {
-      getScan(scanId)
-        .then((latest) => {
-          if (cancelled) {
-            return
-          }
-          setScan(latest)
-          if (latest.status === 'Completed') {
-            setResultsLoading(true)
-            void loadResults(latest)
-              .catch(() => {
-                if (!cancelled) {
-                  setError('Could not load the scan results.')
-                }
-              })
-              .finally(() => {
-                if (!cancelled) {
-                  setResultsLoading(false)
-                }
-              })
-          }
-        })
-        .catch(() => {
-          // Keep the last known state; the next poll will retry.
-        })
-    }, POLL_MS)
+    let timer: number
+    function schedule() {
+      timer = window.setTimeout(async () => {
+        try {
+          const latest = await getScan(scanId)
+          if (!cancelled) setScan(latest)
+        } catch {
+          if (!cancelled) schedule()
+        }
+      }, POLL_MS)
+    }
+    schedule()
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
     }
-  }, [scan, scanId, loadResults])
+  }, [scan, scanId])
+
+  useEffect(() => {
+    if (scan?.status !== 'Completed') return
+    let cancelled = false
+    setResultsLoading(true)
+    void Promise.all([getSummary(scanId), getAllFindings(scanId)])
+      .then(([risk, page]) => {
+        if (cancelled) return
+        setSummary(risk)
+        setFindings(page.items)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err, 'Could not load the scan results.'))
+      })
+      .finally(() => {
+        if (!cancelled) setResultsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [scan?.status, scanId, reloadKey])
 
   const counts = useMemo(() => {
     const source = summary?.severity_counts ?? scan?.severity_counts ?? {}
@@ -653,7 +657,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                         </>
                       ) : (
                         <p className="card p-5 text-sm text-muted-foreground">
-                          {resultsLoading
+                          {assessmentLoading
                             ? 'Loading assessment...'
                             : 'The assessment is not available for this scan.'}
                         </p>

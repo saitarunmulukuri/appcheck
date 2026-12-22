@@ -41,6 +41,7 @@ def check_mobsf(base_url: str, api_key: str) -> bool:
         response = httpx.get(
             f"{base_url.rstrip('/')}/api/v1/scans",
             headers={"Authorization": api_key},
+            params={"page": 1, "page_size": 1},
             timeout=CHECK_TIMEOUT_SECONDS,
         )
         return response.status_code == 200

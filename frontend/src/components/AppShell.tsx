@@ -8,6 +8,7 @@ import {
   Info,
   LayoutDashboard,
   Menu,
+  Package,
   ReceiptText,
   Search,
   Settings,
@@ -50,6 +51,12 @@ const NAV_ITEMS: NavItem[] = [
     active: (_, first) => first === 'scans',
   },
   { to: '/apps', label: 'Apps', icon: Smartphone, active: (_, first) => first === 'apps' },
+  {
+    to: '/installed-apps',
+    label: 'Installed apps',
+    icon: Package,
+    active: (_, first) => first === 'installed-apps',
+  },
   {
     to: '/evidence',
     label: 'Transaction evidence',

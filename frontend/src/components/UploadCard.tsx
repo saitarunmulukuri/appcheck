@@ -12,6 +12,7 @@ interface UploadCardProps {
   error: string
   onUpload: (file: File) => Promise<boolean>
   progress?: number | null
+  canScan?: boolean
 }
 
 export function UploadCard({
@@ -20,6 +21,7 @@ export function UploadCard({
   error,
   onUpload,
   progress = null,
+  canScan = true,
 }: UploadCardProps) {
   const [file, setFile] = useState<File | null>(null)
   const [localError, setLocalError] = useState('')
@@ -52,11 +54,11 @@ export function UploadCard({
     setFile(chosen)
   }
 
-  const pick = async (source: 'installed' | 'files') => {
+  const pickFile = async () => {
     setPicking(true)
     setLocalError('')
     try {
-      const chosen = await chooseAndroidApk(source)
+      const chosen = await chooseAndroidApk()
       if (chosen) validateAndSet(chosen)
     } catch (err) {
       setLocalError(errorMessage(err, 'Could not select an APK.'))
@@ -107,7 +109,7 @@ export function UploadCard({
       setLocalError('Choose an APK file first.')
       return
     }
-    if (uploading) {
+    if (uploading || !canScan) {
       return
     }
     const success = await onUpload(file)
@@ -135,24 +137,14 @@ export function UploadCard({
 
       <form onSubmit={(event) => void onSubmit(event)} className="space-y-4">
         {android ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={uploading || picking}
-              onClick={() => void pick('installed')}
-            >
-              Installed apps
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={uploading || picking}
-              onClick={() => void pick('files')}
-            >
-              APK files
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={uploading || picking}
+            onClick={() => void pickFile()}
+          >
+            Choose APK file
+          </button>
         ) : (
           <label
             htmlFor="apk-file"
@@ -237,7 +229,7 @@ export function UploadCard({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="submit"
-            disabled={!file || uploading}
+            disabled={!file || uploading || !canScan}
             className="btn btn-primary w-full sm:w-auto"
           >
             {uploading ? 'Uploading...' : 'Start analysis'}

@@ -2,8 +2,9 @@
 
 The Android package bundles the existing PayShield interface from `frontend/` and opens it locally. The Overview, Scan History, Apps, Transaction Evidence, Fraud Rules and Settings screens use the same frontend and API as the web workspace. Native Android pickers are available on Analyse an APK.
 
-- **Installed apps** lists Android launcher apps. Standalone authorised DIVA, InsecureBankv2 and OVAA builds can be selected for analysis.
-- **APK files** opens Android Files. PayShield checks the selected APK's package before presenting it on the upload screen. Start analysis sends the APK through the existing validation and MobSF workflow.
+- **Installed apps** shows apps visible to Android in the current profile. Search by app name, package or version, then scan one or several authorised DIVA, InsecureBankv2 or OVAA builds. The list, icons and package metadata are read on the device.
+- PayShield streams each installed standalone APK to the existing scan pipeline when selected. Split installations need an authorised standalone APK from **Upload APK**. The app requests no broad package visibility or storage permission.
+- **Upload APK** remains available on Android and in the browser. Android uses the system document picker. Both sources use the same MobSF findings and report screens.
 - Enter the PayShield access key in Settings. The Android field stays masked. Keys belong to the selected API origin, and the APK contains no key.
 
 ## Build from PowerShell

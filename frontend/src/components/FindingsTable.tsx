@@ -143,12 +143,22 @@ export function FindingsTable({
                       <DiffChip status={diff[finding.id]} />
                     </td>
                     <td className="max-w-64 py-3 pr-3">
-                      <p className="font-medium leading-5 text-foreground">{finding.title}</p>
+                      <details>
+                        <summary className="cursor-pointer font-medium leading-5 text-foreground">
+                          {finding.title}
+                        </summary>
+                        <p className="mt-1 text-xs text-muted-foreground">{finding.description}</p>
+                      </details>
                       {finding.masvs_category ? (
                         <p className="mt-1 text-xs text-muted-foreground">
                           {finding.masvs_category}
                         </p>
                       ) : null}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {finding.verification_status === 'needs_manual_review'
+                          ? 'Potential risk · manual review'
+                          : 'Automated static indicator'}
+                      </p>
                     </td>
                     <td className="py-3 pr-3 text-muted-foreground">{finding.category}</td>
                     <td className="py-3 pr-3 text-muted-foreground">{finding.confidence}</td>

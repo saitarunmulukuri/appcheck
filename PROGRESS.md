@@ -345,3 +345,12 @@ Target directory: `D:\authorised-apks`
 - [x] Version 0.3.0 and the ADB pull-path fix are recorded in the existing release commits.
 - [x] The reported phone checks confirmed that InsecureBankv2 and OVAA matched their existing completed scans by SHA-256. DIVA installation remains pending.
 - [x] Added the Vercel download page, configuration and matching signed APK under download-site/ so the published release can be reproduced from Git.
+
+## Installed-app scanning and loading (0.4.0)
+
+- [x] Added a separate Installed Apps screen with native Android package metadata and lazy-loaded icons, search, single and batch selection, upload progress, and links to the existing scan results. Only authorised DIVA, InsecureBankv2 and OVAA standalone installations are eligible in this workspace.
+- [x] Preserved the browser APK upload and Android document picker. The APK requests Internet access. Installed-app visibility uses manifest queries, and file picking uses Android's Storage Access Framework.
+- [x] Reduced initial Android JavaScript from about 356 kB to 256 kB by loading pages on demand. Installed-app inventory can render while the API connects. Findings render before the assessment or previous-scan comparison, and the MobSF readiness request asks for a single scan entry.
+- [x] Verified a real web upload against the local API. InsecureBankv2 matched an existing complete scan and opened the report. Android build, signing verification against 0.3.0, and lint passed. The live MobSF one-record probe passed.
+- [ ] Complete installed-app and file-picker scans on Android devices across supported OS versions. The Android 16 emulator reported successful installs, then host memory pressure prevented running the end-to-end phone flows. Hosted MobSF remains unavailable.
+- [x] TypeScript checks and 73 frontend tests passed, including batch submission and disconnected inventory. Backend tests passed (142 passed, one PostgreSQL integration test skipped).

@@ -7,6 +7,7 @@ const STATIC_TITLES: Record<string, string> = {
   '/upload': 'Upload APK',
   '/scans': 'Scan history',
   '/apps': 'Apps',
+  '/installed-apps': 'Installed apps',
   '/evidence': 'Transaction evidence',
   '/rules': 'Fraud rules',
   '/settings': 'Settings',

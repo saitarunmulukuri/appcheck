@@ -4,20 +4,43 @@ import { KeyRound, SearchX, WifiOff } from 'lucide-react'
 
 import { AppShell, type ShellNotice } from '@/components/AppShell'
 import { EmptyState, LoadingState } from '@/components/States'
-import { AppsPage } from '@/pages/AppsPage'
-import { EvidencePage } from '@/pages/EvidencePage'
 import { OverviewPage } from '@/pages/OverviewPage'
-import { RulesPage } from '@/pages/RulesPage'
-import { ScanDetailPage } from '@/pages/ScanDetailPage'
-import { ScansPage } from '@/pages/ScansPage'
-import { type ApiConnectionStatus, SettingsPage } from '@/pages/SettingsPage'
-import { TransactionDetailPage } from '@/pages/TransactionDetailPage'
-import { UploadPage } from '@/pages/UploadPage'
+import type { ApiConnectionStatus } from '@/pages/SettingsPage'
 import { ApiError, errorMessage, getConfig, uploadApk } from '@/lib/api'
+import { hasAndroidPickers } from '@/lib/android'
 import { navigate, useRoute } from '@/lib/router'
 import { documentTitle } from '@/lib/titles'
 
-// The two report pages are heavy and rarely the first screen: load them on demand.
+const InstalledAppsPage = lazy(() =>
+  import('@/pages/InstalledAppsPage').then((module) => ({ default: module.InstalledAppsPage })),
+)
+const AppsPage = lazy(() =>
+  import('@/pages/AppsPage').then((module) => ({ default: module.AppsPage })),
+)
+const EvidencePage = lazy(() =>
+  import('@/pages/EvidencePage').then((module) => ({ default: module.EvidencePage })),
+)
+const RulesPage = lazy(() =>
+  import('@/pages/RulesPage').then((module) => ({ default: module.RulesPage })),
+)
+const ScanDetailPage = lazy(() =>
+  import('@/pages/ScanDetailPage').then((module) => ({ default: module.ScanDetailPage })),
+)
+const ScansPage = lazy(() =>
+  import('@/pages/ScansPage').then((module) => ({ default: module.ScansPage })),
+)
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+)
+const TransactionDetailPage = lazy(() =>
+  import('@/pages/TransactionDetailPage').then((module) => ({
+    default: module.TransactionDetailPage,
+  })),
+)
+const UploadPage = lazy(() =>
+  import('@/pages/UploadPage').then((module) => ({ default: module.UploadPage })),
+)
+
 const ReportPage = lazy(() =>
   import('@/pages/ReportPage').then((module) => ({ default: module.ReportPage })),
 )
@@ -142,6 +165,8 @@ export default function App() {
       return (
         <UploadPage
           maxBytes={maxBytes}
+          connection={apiStatus}
+          onRetry={() => void checkConfig()}
           uploading={uploading}
           progress={progress}
           error={uploadError}
@@ -154,6 +179,9 @@ export default function App() {
     }
     if (route.path === '/apps') {
       return <AppsPage uploading={uploading} onUpload={onUpload} />
+    }
+    if (route.path === '/installed-apps') {
+      return <InstalledAppsPage canScan={apiStatus === 'ok' && !uploading} />
     }
     if (route.path === '/rules') {
       return <RulesPage />
@@ -256,6 +284,9 @@ export default function App() {
       )
     }
 
+    if (route.path === '/installed-apps' || (route.path === '/upload' && hasAndroidPickers()))
+      return renderRoute()
+
     if (apiStatus === 'checking') {
       return <LoadingState label="Connecting to the PayShield API..." />
     }
@@ -301,7 +332,7 @@ export default function App() {
 
   return (
     <AppShell path={route.path} notice={visibleNotice} onDismissNotice={() => setNotice(null)}>
-      {renderContent()}
+      <Suspense fallback={<LoadingState label="Loading page..." />}>{renderContent()}</Suspense>
     </AppShell>
   )
 }

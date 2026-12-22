@@ -1,5 +1,6 @@
 import { ClipboardCheck, FileCheck2, ListChecks, ScanSearch, ShieldAlert } from 'lucide-react'
 
+import { hasAndroidPickers } from '@/lib/android'
 import { PageHeader } from '@/components/PageHeader'
 import { UploadCard } from '@/components/UploadCard'
 import { formatBytes } from '@/lib/format'
@@ -8,6 +9,8 @@ interface UploadPageProps {
   maxBytes: number | null
   uploading: boolean
   progress: number | null
+  connection: 'ok' | 'checking' | 'unauthorized' | 'unavailable'
+  onRetry: () => void
   error: string
   onUpload: (file: File) => Promise<boolean>
 }
@@ -35,7 +38,17 @@ const STEPS = [
   },
 ]
 
-export function UploadPage({ maxBytes, uploading, progress, error, onUpload }: UploadPageProps) {
+export function UploadPage({
+  maxBytes,
+  uploading,
+  progress,
+  error,
+  onUpload,
+  connection,
+  onRetry,
+}: UploadPageProps) {
+  const android = hasAndroidPickers()
+  const canScan = connection === 'ok'
   return (
     <div>
       <PageHeader
@@ -45,7 +58,30 @@ export function UploadPage({ maxBytes, uploading, progress, error, onUpload }: U
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
+          {android ? (
+            <div className="mb-4 flex items-center gap-3">
+              <a className="btn btn-secondary btn-sm" href="#/installed-apps">
+                Installed apps
+              </a>
+              {!canScan ? (
+                <p className="text-sm" role="status">
+                  {connection === 'checking' ? 'Connecting to PayShield…' : null}
+                  {connection === 'unauthorized' ? (
+                    <a href="#/settings" className="underline">
+                      Enter an API key in Settings
+                    </a>
+                  ) : null}
+                  {connection === 'unavailable' ? (
+                    <button type="button" onClick={onRetry} className="underline">
+                      Retry API connection
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <UploadCard
+            canScan={canScan}
             maxBytes={maxBytes}
             uploading={uploading}
             error={error}

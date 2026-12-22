@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.print.PrintManager;
@@ -35,9 +33,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.text.Collator;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -57,6 +52,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicReference<StagedApk> selected = new AtomicReference<>();
     private WebView view;
+    private InstalledPackages installed;
     private JavaScriptReplyProxy apkReply;
     private ValueCallback<Uri[]> documentReply;
 
@@ -66,6 +62,7 @@ public final class MainActivity extends Activity {
         origin = getPreferences(MODE_PRIVATE).getBoolean(CONNECTION_MODE, false)
             ? USB_ORIGIN : BuildConfig.PAYSHIELD_ORIGIN;
         view = new WebView(this);
+        installed = new InstalledPackages(getPackageManager(), getPackageName());
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             new AlertDialog.Builder(this).setTitle("Update Android System WebView")
                 .setMessage("PayShield requires a current Android System WebView to open its Android pickers.")
@@ -125,6 +122,9 @@ public final class MainActivity extends Activity {
                 if (path.startsWith("/apk-selection/") && "GET".equals(request.getMethod())) {
                     return serveSelectedApk(path);
                 }
+                if (path.startsWith(InstalledPackages.ICON_PATH) && "GET".equals(request.getMethod())) {
+                    return serveIcon(path.substring(InstalledPackages.ICON_PATH.length()));
+                }
                 if (path.startsWith("/api/v1/")) return null;
                 if ("/health/live".equals(path) || "/health/ready".equals(path)) {
                     return origin.startsWith("http://") ? null : publicHealth(path);
@@ -157,14 +157,19 @@ public final class MainActivity extends Activity {
                 } else if ("use-usb".equals(command) || "use-hosted".equals(command)) {
                     getPreferences(MODE_PRIVATE).edit().putBoolean(CONNECTION_MODE, "use-usb".equals(command)).apply();
                     recreate();
-                } else if ("installed".equals(command) || "files".equals(command)) {
+                } else if ("list-apps".equals(command)) {
+                    loadInstalledApps(reply);
+                } else if ("files".equals(command) || (command != null && command.startsWith("stage-app:"))) {
                     if (apkReply != null || documentReply != null) {
                         reply.postMessage("{\"error\":\"Close the other file picker first.\"}");
                         return;
                     }
                     apkReply = reply;
-                    if ("installed".equals(command)) showInstalledApps();
-                    else openDocument(APK_PICKER, "application/vnd.android.package-archive");
+                    if (command.startsWith("stage-app:")) {
+                        prepareInstalledApk(command.substring("stage-app:".length()));
+                    } else {
+                        openDocument(APK_PICKER, "application/vnd.android.package-archive");
+                    }
                 }
             });
         setContentView(container);
@@ -183,34 +188,42 @@ public final class MainActivity extends Activity {
         return url.getPort() != -1 ? url.getPort() : ("https".equals(url.getScheme()) ? 443 : 80);
     }
 
-    private void showInstalledApps() {
-        Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        LinkedHashMap<String, ResolveInfo> unique = new LinkedHashMap<>();
-        for (ResolveInfo item : getPackageManager().queryIntentActivities(launcher, 0)) {
-            String name = item.activityInfo.packageName;
-            if (!name.equals(getPackageName())) unique.putIfAbsent(name, item);
-        }
-        ArrayList<ResolveInfo> apps = new ArrayList<>(unique.values());
-        Collator sort = Collator.getInstance();
-        apps.sort((a, b) -> sort.compare(a.loadLabel(getPackageManager()).toString(),
-            b.loadLabel(getPackageManager()).toString()));
-        if (apps.isEmpty()) {
-            finishSelection(null, null, "Android returned no launcher apps.");
-            return;
-        }
-        String[] labels = apps.stream().map(item -> item.loadLabel(getPackageManager()) + "\n"
-            + item.activityInfo.packageName).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Installed apps")
-            .setItems(labels, (dialog, index) -> chooseInstalled(apps.get(index).activityInfo.applicationInfo))
-            .setNegativeButton("Cancel", (dialog, index) -> finishSelection(null, null, null))
-            .setOnCancelListener(dialog -> finishSelection(null, null, null)).show();
+    private void loadInstalledApps(JavaScriptReplyProxy reply) {
+        worker.execute(() -> {
+            String message;
+            try {
+                message = new JSONObject().put("apps", installed.list()).toString();
+            } catch (org.json.JSONException | RuntimeException error) {
+                message = "{\"error\":\"Android could not list the visible apps.\"}";
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                if (!isDestroyed()) reply.postMessage(result);
+            });
+        });
     }
 
-    private void chooseInstalled(ApplicationInfo app) {
-        if (app.splitSourceDirs != null && app.splitSourceDirs.length > 0) {
-            finishSelection(null, null, "Choose a standalone APK in the Files picker for apps installed as splits.");
-        } else {
-            stageApk(app.packageName + ".apk", () -> new FileInputStream(app.sourceDir));
+    private void prepareInstalledApk(String packageName) {
+        worker.execute(() -> {
+            try {
+                File archive = installed.selectedArchive(packageName);
+                if (archive.length() > APK_LIMIT) throw new IOException("The installed APK exceeds 300 MiB.");
+                runOnUiThread(() -> finishSelection(packageName + ".apk", archive, null, false));
+            } catch (IOException error) {
+                result(null, null, error.getMessage());
+            } catch (RuntimeException error) {
+                result(null, null, "Android could not open the installed APK.");
+            }
+        });
+    }
+
+    private WebResourceResponse serveIcon(String packageName) {
+        try {
+            return new WebResourceResponse("image/png", null, 200, "OK",
+                Map.of("Cache-Control", "private, max-age=300"),
+                new ByteArrayInputStream(installed.icon(packageName)));
+        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            return missing();
         }
     }
 
@@ -260,10 +273,6 @@ public final class MainActivity extends Activity {
         callback.onReceiveValue(uri == null ? null : new Uri[] {uri});
     }
 
-    private void stageApk(String name, InputOpener source) {
-        worker.execute(() -> stageOnWorker(name, source));
-    }
-
     private void stageOnWorker(String name, InputOpener source) {
         File file = null;
         try {
@@ -292,19 +301,23 @@ public final class MainActivity extends Activity {
     }
 
     private void result(String name, File file, String error) {
-        runOnUiThread(() -> finishSelection(name, file, error));
+        runOnUiThread(() -> finishSelection(name, file, error, true));
     }
 
     private void finishSelection(String name, File file, String error) {
+        finishSelection(name, file, error, true);
+    }
+
+    private void finishSelection(String name, File file, String error, boolean temporary) {
         if (apkReply == null || isDestroyed()) {
-            if (file != null) file.delete();
+            if (file != null && temporary) file.delete();
             return;
         }
         JSONObject message = new JSONObject();
         try {
             if (file != null) {
                 String path = "/apk-selection/" + UUID.randomUUID();
-                discard(selected.getAndSet(new StagedApk(path, file)));
+                discard(selected.getAndSet(new StagedApk(path, file, temporary)));
                 message.put("path", path);
                 message.put("name", name);
             }
@@ -393,10 +406,10 @@ public final class MainActivity extends Activity {
     }
 
     private static void discard(StagedApk apk) {
-        if (apk != null) apk.file.delete();
+        if (apk != null && apk.temporary) apk.file.delete();
     }
 
-    private record StagedApk(String path, File file) {}
+    private record StagedApk(String path, File file, boolean temporary) {}
 
     private interface InputOpener {
         InputStream open() throws IOException;
