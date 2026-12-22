@@ -144,6 +144,9 @@ describe('App', () => {
       if (url.includes('/api/v1/config')) {
         return new Response(JSON.stringify({ max_apk_size_bytes: 314572800 }), { status: 200 })
       }
+      if (url.includes('/api/v1/overview')) {
+        return new Response(JSON.stringify(emptyOverview), { status: 200 })
+      }
       if (init?.method === 'DELETE') {
         expect(url).toContain('/api/v1/scans/scan-1')
         deleted = true
@@ -157,7 +160,8 @@ describe('App', () => {
     vi.stubGlobal('fetch', fetchMock)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'apps' }))
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    await userEvent.click(within(nav).getByRole('link', { name: 'Apps' }))
     await screen.findByText('Demo App')
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
