@@ -20,6 +20,12 @@ services:
     environment:
       ENVIRONMENT: production
 
+  worker:
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
