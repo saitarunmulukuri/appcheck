@@ -69,6 +69,7 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
   const [findings, setFindings] = useState<Finding[]>([])
   const [scanStatus, setScanStatus] = useState<string>('')
   const [running, setRunning] = useState(false)
+  const [uploadPct, setUploadPct] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [splitNotice, setSplitNotice] = useState(false)
   const [apiKeyDraft, setApiKeyDraft] = useState('')
@@ -157,7 +158,8 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
       setSplitNotice(isSplit)
       let nextId: string
       try {
-        const created = await uploadApk(file)
+        setUploadPct(0)
+        const created = await uploadApk(file, (pct) => setUploadPct(pct))
         nextId = created.scan_id
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
@@ -173,6 +175,8 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
         } else {
           throw err
         }
+      } finally {
+        setUploadPct(null)
       }
       setScanId(nextId)
       setSummary(null)
@@ -331,7 +335,11 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
             disabled={running}
             onClick={() => void runScan(false)}
           >
-            {running ? 'Running MobSF, Androguard & Quark…' : 'Run 3-engine scan'}
+            {uploadPct !== null
+              ? `Uploading APK… ${uploadPct}%`
+              : running
+                ? 'Running MobSF, Androguard & Quark…'
+                : 'Run 3-engine scan'}
           </button>
           <div className="pair">
             <button type="button" disabled={running} onClick={() => void runScan(true)}>

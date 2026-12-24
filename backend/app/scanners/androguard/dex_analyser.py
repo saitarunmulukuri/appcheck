@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -5,6 +6,11 @@ from androguard.core.analysis.analysis import Analysis
 
 from app.scanners.base import Confidence, NormalisedFinding, Severity
 from app.scanners.permissions_catalog import PERMISSION_API_MARKERS
+
+_INTERESTING_STRING_RE = re.compile(
+    r"AES|DES|RC4|MD5|SHA-?1|ECB|HTTP://|ALLOW_ALL",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -79,21 +85,7 @@ def analyse_dex(analysis: Analysis) -> DexAnalysisOutput:
         val = str_analysis.get_value()
         if not isinstance(val, str) or len(val) > 256:
             continue
-        upper = val.upper()
-        if any(
-            token in upper
-            for token in (
-                "AES",
-                "DES",
-                "RC4",
-                "MD5",
-                "SHA-1",
-                "SHA1",
-                "ECB",
-                "HTTP://",
-                "ALLOW_ALL",
-            )
-        ):
+        if _INTERESTING_STRING_RE.search(val):
             for cls_analysis, caller_method in str_analysis.get_xref_from():
                 cls_name = str(getattr(cls_analysis, "name", "") or "")
                 meth_name = str(getattr(caller_method, "name", "") or "")
@@ -304,7 +296,7 @@ def analyse_dex(analysis: Analysis) -> DexAnalysisOutput:
             )
 
     internal_methods = sum(1 for _ in analysis.get_internal_methods())
-    internal_classes = len(list(analysis.get_internal_classes()))
+    internal_classes = sum(1 for _ in analysis.get_internal_classes())
     return DexAnalysisOutput(
         findings=findings,
         permission_api_refs={k: sorted(v) for k, v in permission_refs.items()},
