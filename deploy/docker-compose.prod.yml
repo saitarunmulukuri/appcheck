@@ -30,6 +30,7 @@ services:
       APPCHECK_DOMAIN: ${APPCHECK_DOMAIN:?APPCHECK_DOMAIN is required}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/downloads:/srv/downloads:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

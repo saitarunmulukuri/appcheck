@@ -26,6 +26,13 @@
 		}
 	}
 
+	handle /appcheck.apk {
+		root * /srv/downloads
+		rewrite * /appcheck.apk
+		header Content-Disposition "attachment; filename=AppCheck.apk"
+		file_server
+	}
+
 	handle {
 		respond "AppCheck API" 200
 	}
