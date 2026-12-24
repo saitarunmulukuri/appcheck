@@ -14,7 +14,6 @@ const emptyOverview = {
   severity_counts: {},
   recent_scans: [],
   apps: [],
-  evidence: { imports: 0, transactions: 0, indicators: 0 },
 }
 
 function mockFetch(options: { configStatus?: number } = {}) {
@@ -58,13 +57,15 @@ describe('App', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-    expect(document.title).toBe('Overview · PayShield')
-    expect(screen.getAllByText('PayShield').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Android APK Security Analyser').length).toBeGreaterThan(0)
+    expect(document.title).toBe('Overview · AppCheck')
+    expect(screen.getAllByText('AppCheck').length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText('Mobile Application Security & Inspection Tool').length,
+    ).toBeGreaterThan(0)
     expect(screen.getAllByText('Indicative results. Static analysis only.').length).toBeGreaterThan(
       0,
     )
-    expect(await screen.findByText('Start with an APK or a statement')).toBeInTheDocument()
+    expect(await screen.findByText('Start with an Android APK')).toBeInTheDocument()
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     for (const label of [
@@ -72,12 +73,15 @@ describe('App', () => {
       'Upload APK',
       'Scan history',
       'Apps',
-      'Transaction evidence',
-      'Fraud rules',
+      'Installed apps',
       'Settings',
     ]) {
       expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument()
     }
+    expect(
+      within(nav).queryByRole('link', { name: 'Transaction evidence' }),
+    ).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'Fraud rules' })).not.toBeInTheDocument()
   })
 
   it('routes to the scan history page', async () => {
@@ -89,7 +93,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Scan history' })).toBeInTheDocument()
     expect(await screen.findByText('No scans yet')).toBeInTheDocument()
-    expect(document.title).toBe('Scan history · PayShield')
+    expect(document.title).toBe('Scan history · AppCheck')
   })
 
   it('asks for an API key when the API rejects the request', async () => {
@@ -119,7 +123,7 @@ describe('App', () => {
     render(<App />)
 
     expect(
-      await screen.findByRole('heading', { name: 'Cannot reach the PayShield API' }),
+      await screen.findByRole('heading', { name: 'Cannot reach the AppCheck API' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })

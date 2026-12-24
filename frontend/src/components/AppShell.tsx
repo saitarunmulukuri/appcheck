@@ -3,17 +3,14 @@ import type { ReactNode } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
-  Download,
   History,
   Info,
   LayoutDashboard,
   Menu,
   Package,
-  ReceiptText,
   Search,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   Smartphone,
   UploadCloud,
   X,
@@ -22,7 +19,6 @@ import type { LucideIcon } from 'lucide-react'
 
 import { CommandPalette } from '@/components/CommandPalette'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { isInstalledApp } from '@/lib/platform'
 
 export interface ShellNotice {
   kind: 'error' | 'info' | 'success'
@@ -58,18 +54,6 @@ const NAV_ITEMS: NavItem[] = [
     active: (_, first) => first === 'installed-apps',
   },
   {
-    to: '/evidence',
-    label: 'Transaction evidence',
-    icon: ReceiptText,
-    active: (_, first) => first === 'evidence' || first === 'transactions',
-  },
-  {
-    to: '/rules',
-    label: 'Fraud rules',
-    icon: SlidersHorizontal,
-    active: (_, first) => first === 'rules',
-  },
-  {
     to: '/settings',
     label: 'Settings',
     icon: Settings,
@@ -91,9 +75,11 @@ function Brand({ compact = false }: { compact?: boolean }) {
         <p
           className={`font-semibold leading-tight text-white ${compact ? 'text-[15px]' : 'text-base'}`}
         >
-          PayShield
+          AppCheck
         </p>
-        <p className="text-[11px] leading-4 text-slate-400">Android APK Security Analyser</p>
+        <p className="text-[11px] leading-4 text-slate-400">
+          Mobile Application Security &amp; Inspection Tool
+        </p>
       </div>
     </div>
   )
@@ -167,7 +153,6 @@ interface AppShellProps {
 export function AppShell({ path, notice, onDismissNotice, children }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const installed = isInstalledApp()
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -202,6 +187,7 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
       return
     }
     mainRef.current?.focus()
+    document.documentElement.scrollTop = 0
   }, [path])
 
   useEffect(() => {
@@ -282,16 +268,6 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
         </div>
         <div className="space-y-3 border-t border-white/10 px-5 py-4">
           <ThemeToggle variant="sidebar" showLabel className="min-h-9 w-full px-2" />
-          {installed ? null : (
-            <a
-              href="/PayShield-debug.apk"
-              download
-              className="inline-flex min-h-9 items-center gap-2 text-[13px] font-medium text-slate-300 hover:text-white"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Download Android APK
-            </a>
-          )}
           <p className="text-[11px] leading-4 text-slate-500">
             Indicative results. Static analysis only.
           </p>
@@ -329,16 +305,6 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
               <SidebarNav path={path} onNavigate={() => setDrawerOpen(false)} idPrefix="mobile" />
             </div>
             <div className="space-y-2 border-t border-white/10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
-              {installed ? null : (
-                <a
-                  href="/PayShield-debug.apk"
-                  download
-                  className="inline-flex min-h-10 items-center gap-2 text-[13px] font-medium text-slate-300 hover:text-white"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Download Android APK
-                </a>
-              )}
               <p className="text-[11px] leading-4 text-slate-500">
                 Indicative results. Static analysis only.
               </p>
@@ -363,7 +329,7 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
             <span className="flex h-7 w-7 items-center justify-center bg-foreground text-background">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="text-[15px] font-semibold text-foreground">PayShield</span>
+            <span className="text-[15px] font-semibold text-foreground">AppCheck</span>
           </div>
           <div className="flex items-center gap-1">
             <ThemeToggle className="h-11 w-11 justify-center" />
@@ -375,16 +341,6 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
-            {installed ? null : (
-              <a
-                href="/PayShield-debug.apk"
-                download
-                aria-label="Download Android APK"
-                className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-              </a>
-            )}
           </div>
         </header>
 
@@ -418,12 +374,20 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
           {children}
         </main>
 
-        <footer className="border-t border-border px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-xs text-muted-foreground sm:px-6 lg:px-8 print:hidden">
-          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-1 sm:flex-row">
-            <span>Indicative results. Static analysis only.</span>
-            <span>PayShield · Authorised test builds only</span>
-          </div>
-        </footer>
+        <nav className="dock print:hidden" aria-label="Phone shortcuts">
+          {NAV_ITEMS.filter((_, i) => [0, 2, 4, 5].includes(i)).map(({ to, icon: Icon }, i) => (
+            <a
+              key={to}
+              href={'#' + to}
+              aria-current={
+                path === to || (i === 1 && path.startsWith('/scans/')) ? 'page' : undefined
+              }
+            >
+              <Icon size={20} />
+              {['Home', 'Reports', 'Device', 'Settings'][i]}
+            </a>
+          ))}
+        </nav>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

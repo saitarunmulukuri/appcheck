@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { PaymentAssessment, Scan, Summary } from '@/lib/api'
+import type { Scan, SecurityAssessment, Summary } from '@/lib/api'
 import { ScanDetailPage } from './ScanDetailPage'
 
 const scan: Scan = {
@@ -28,7 +28,7 @@ const summary: Summary = {
   triggering_findings: [],
 }
 
-const assessment: PaymentAssessment = {
+const assessment: SecurityAssessment = {
   scan_id: scan.scan_id,
   label: 'indicative',
   rules: [],

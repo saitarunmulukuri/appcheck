@@ -54,26 +54,27 @@ describe('extractApiKey', () => {
     expect(extractApiKey('AbC+/def==')?.key).toBe('AbC+/def==')
   })
 
-  it('reads PAYSHIELD_API_KEY from .env text regardless of order or quoting', () => {
+  it('reads APPCHECK_API_KEY from .env text regardless of order or quoting', () => {
     const text = [
       '# backend configuration',
-      'DATABASE_URL=postgresql://user:pass@db:5432/payshield',
-      'export PAYSHIELD_API_KEY = "  s3cret-key  "',
+      'DATABASE_URL=postgresql://user:pass@db:5432/appcheck',
+      'export APPCHECK_API_KEY = "  s3cret-key  "',
       'MOBSF_API_KEY=other',
     ].join('\r\n')
-    expect(extractApiKey(text)).toEqual({ key: 's3cret-key', source: 'PAYSHIELD_API_KEY' })
+    expect(extractApiKey(text)).toEqual({ key: 's3cret-key', source: 'APPCHECK_API_KEY' })
   })
 
-  it('prefers PAYSHIELD_API_KEY and falls back to VITE_API_KEY', () => {
-    expect(extractApiKey('VITE_API_KEY=vite-key\nPAYSHIELD_API_KEY=shared-key')?.source).toBe(
-      'PAYSHIELD_API_KEY',
+  it('prefers APPCHECK_API_KEY and falls back to PAYSHIELD_API_KEY or VITE_API_KEY', () => {
+    expect(extractApiKey('PAYSHIELD_API_KEY=legacy-key\nAPPCHECK_API_KEY=shared-key')?.source).toBe(
+      'APPCHECK_API_KEY',
     )
+    expect(extractApiKey('PAYSHIELD_API_KEY=legacy-key')?.key).toBe('legacy-key')
     expect(extractApiKey('VITE_API_KEY=vite-key')?.key).toBe('vite-key')
   })
 
   it('returns null when a .env has no recognisable key', () => {
     expect(extractApiKey('FOO=1\nBAR=2')).toBeNull()
-    expect(extractApiKey('PAYSHIELD_API_KEY=\nFOO=1')).toBeNull()
+    expect(extractApiKey('APPCHECK_API_KEY=\nFOO=1')).toBeNull()
     expect(extractApiKey('   ')).toBeNull()
   })
 })

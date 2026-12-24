@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.scanners.quark.rule_analyser import resolve_rules_dir
 
 CHECK_TIMEOUT_SECONDS = 3.0
 
@@ -47,6 +48,36 @@ def check_mobsf(base_url: str, api_key: str) -> bool:
         return response.status_code == 200
     except Exception:
         return False
+
+
+def check_androguard() -> bool:
+    """Return True when Androguard can be imported cleanly."""
+    try:
+        import androguard  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def check_quark(rules_dir: str = "") -> bool:
+    """Return True when Quark Engine and its rule dataset directory are available."""
+    try:
+        return resolve_rules_dir(rules_dir) is not None
+    except Exception:
+        return False
+
+
+def collect_engine_availability(settings: Settings) -> dict[str, str]:
+    """Report per-engine readiness for static analysis engines."""
+    return {
+        "mobsf": (
+            "ok"
+            if check_mobsf(settings.mobsf_base_url, settings.mobsf_api_key.get_secret_value())
+            else "unavailable"
+        ),
+        "androguard": "ok" if check_androguard() else "unavailable",
+        "quark": "ok" if check_quark(settings.quark_rules_dir) else "unavailable",
+    }
 
 
 def collect_readiness(session: Session, settings: Settings) -> dict[str, str]:

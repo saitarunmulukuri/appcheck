@@ -7,7 +7,7 @@ SECRET = "test-shared-key-0123456789"
 
 
 def configure_key(settings: Settings) -> None:
-    settings.payshield_api_key = SecretStr(SECRET)
+    settings.appcheck_api_key = SecretStr(SECRET)
 
 
 def test_api_routes_require_the_key(client: TestClient, settings: Settings) -> None:
@@ -17,8 +17,6 @@ def test_api_routes_require_the_key(client: TestClient, settings: Settings) -> N
         "/api/v1/scans",
         "/api/v1/config",
         "/api/v1/overview",
-        "/api/v1/rules",
-        "/api/v1/evidence",
     ):
         assert client.get(path).status_code == 401, path
 

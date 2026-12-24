@@ -3,26 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download PayShield for Android</title>
+<title>AppCheck for Android — Build &amp; Archive Status</title>
 <style>
   :root { font-family: system-ui, sans-serif; color: #f2f2f2; background: #080808; }
   body { margin: 0; min-height: 100svh; display: grid; place-items: center; }
-  main { margin: 24px; max-width: 29rem; padding: clamp(24px, 6vw, 48px); background: #111; border: 1px solid #555; }
-  h1 { font: 600 clamp(1.8rem, 6vw, 2.5rem)/1.15 ui-monospace, monospace; margin: 0; }
+  main { margin: 24px; max-width: 31rem; padding: clamp(24px, 6vw, 48px); background: #111; border: 1px solid #555; }
+  h1 { font: 600 clamp(1.6rem, 5vw, 2.2rem)/1.2 ui-monospace, monospace; margin: 0; }
   p { line-height: 1.55; color: #bbb; }
-  a { display: inline-block; margin-top: .5rem; color: #080808; background: #f2f2f2; padding: .85rem 1.2rem; font: 600 1rem ui-monospace, monospace; text-decoration: none; }
-  a:hover { background: #ddd; }
-  a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+  code { font-family: ui-monospace, monospace; color: #f2f2f2; }
+  .notice { margin-top: 1rem; padding: .9rem 1rem; border: 1px solid #777; background: #181818; color: #f2f2f2; font-size: .95rem; }
   small { display: block; margin-top: .75rem; color: #b8b8b8; }
 </style>
 </head>
 <body>
 <main>
-  <h1>PayShield for Android</h1>
-  <p>The PayShield dashboard, scan history, reports and transaction evidence workspace in one Android app.</p>
-  <a href="/PayShield-Native-demo.apk" download>Download APK</a>
-  <small>Version 0.3.0 · Android 11 and later</small>
-  <p>New in 0.3.0: choose any app installed on your phone and scan it. APK scans still use the local PayShield scanner over USB. The hosted workspace requires authorised API access.</p>
+  <h1>AppCheck for Android</h1>
+  <p>AppCheck is a general-purpose Android APK security &amp; inspection platform.</p>
+  <div class="notice">
+    <strong>No current AppCheck Android APK release is published here yet.</strong>
+    <p style="margin:.5rem 0 0;color:#ccc;">
+      This directory still retains the legacy <code>PayShield-Native-demo.apk</code> (v0.3.0) archive from the prior PayShield project. It is <strong>not</strong> an AppCheck release and has not been rebuilt with AppCheck branding.
+    </p>
+  </div>
+  <p>To compile a current AppCheck Android build locally, use JDK 17 and Android SDK Platform 35 in <code>android-native/</code>:</p>
+  <p><code>.\gradlew.bat assembleDebug lintDebug</code></p>
+  <small>APK scans require a configured AppCheck backend and MobSF service (over HTTPS or local USB via <code>adb reverse</code>).</small>
 </main>
 </body>
 </html>

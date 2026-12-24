@@ -3,7 +3,7 @@ from rq import Queue
 
 from app.core.config import get_settings
 
-QUEUE_NAME = "payshield"
+QUEUE_NAME = "appcheck"
 
 
 def get_queue() -> Queue:

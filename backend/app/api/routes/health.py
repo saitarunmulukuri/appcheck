@@ -21,7 +21,7 @@ class LiveResponse(BaseModel):
 @router.get("/health/live", response_model=LiveResponse)
 async def live() -> LiveResponse:
     """Confirm that the API process can answer requests."""
-    return LiveResponse(status="ok", service="payshield-api")
+    return LiveResponse(status="ok", service="appcheck-api")
 
 
 @router.get("/health/ready")

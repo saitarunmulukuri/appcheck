@@ -10,7 +10,7 @@
         </intent>
     </queries>
 
-    <application android:label="PayShield"
+    <application android:label="AppCheck"
         android:icon="@drawable/shield"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security"

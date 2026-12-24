@@ -63,6 +63,7 @@ final class InstalledPackages {
             json.put("versionCode", Long.toString(app.getLongVersionCode()));
             json.put("targetSdk", app.applicationInfo.targetSdkVersion);
             json.put("systemApp", (app.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
+            json.put("splitApk", isSplit(app.applicationInfo));
             json.put("icon", ICON_PATH + Uri.encode(app.packageName) + "?updated=" + app.lastUpdateTime);
             if (reason != null) json.put("unavailableReason", reason);
             result.put(json);
@@ -70,9 +71,30 @@ final class InstalledPackages {
         return result;
     }
 
+    JSONObject permissions(String name) throws PackageManager.NameNotFoundException, JSONException {
+        PackageInfo app = packages.getPackageInfo(name, PackageManager.GET_PERMISSIONS);
+        JSONObject access = new JSONObject();
+        if (app.requestedPermissions != null) {
+            for (int i = 0; i < app.requestedPermissions.length; i++) {
+                String key = app.requestedPermissions[i];
+                if (key.startsWith("android.permission.")) {
+                    access.put(key.substring(19), packages.checkPermission(key, name)
+                        == PackageManager.PERMISSION_GRANTED);
+                }
+            }
+        }
+        return new JSONObject().put("pkg", name).put("name", label(app))
+            .put("mode", "installed").put("version", app.versionName == null ? "" : app.versionName)
+            .put("code", Long.toString(app.getLongVersionCode())).put("access", access)
+            .put("permissions", access.length() == 0 ? new JSONArray() : access.names())
+            .put("time", System.currentTimeMillis()).put("sdk", android.os.Build.VERSION.SDK_INT)
+            .put("min", app.applicationInfo.minSdkVersion).put("target", app.applicationInfo.targetSdkVersion);
+    }
+
     File selectedArchive(String name) throws IOException {
-        if (!TEST_PACKAGES.contains(name)) {
-            throw new IOException("Choose an authorised DIVA, InsecureBankv2 or OVAA test app.");
+        if (name == null || name.length() > 255 || !name.matches("[a-zA-Z0-9_.]+")
+            || ownPackage.equals(name)) {
+            throw new IOException("Invalid package name selected.");
         }
         try {
             ApplicationInfo app = packages.getApplicationInfo(name, 0);
@@ -113,11 +135,19 @@ final class InstalledPackages {
         return packages.getApplicationLabel(info.applicationInfo).toString();
     }
 
-    private static String unavailableReason(ApplicationInfo app) {
-        if (!TEST_PACKAGES.contains(app.packageName)) return "Outside the authorised test set.";
-        if (app.splitSourceDirs != null && app.splitSourceDirs.length > 0) {
-            return "Installed as split APKs. Use an authorised standalone build.";
+    boolean isSplitApk(String name) {
+        try {
+            return isSplit(packages.getApplicationInfo(name, 0));
+        } catch (PackageManager.NameNotFoundException gone) {
+            return false;
         }
+    }
+
+    private static boolean isSplit(ApplicationInfo app) {
+        return app.splitSourceDirs != null && app.splitSourceDirs.length > 0;
+    }
+
+    private static String unavailableReason(ApplicationInfo app) {
         return null;
     }
 }

@@ -1,151 +1,71 @@
-# PayShield
+# AppCheck
 
-PayShield is an Android financial-application security analysis platform. It statically
-analyses authorised test APKs with MobSF, presents the results as indicators with
-confidence levels, and provides a transaction-evidence workspace for reviewing imported
-payment statements.
+**A Mobile Application Security & Inspection Tool**
 
-Results are indicative. PayShield never executes an uploaded APK and never claims that an
-app is secure.
+AppCheck is a general-purpose Android APK security analysis platform. Users upload an authorised Android `.apk` (or select an eligible standalone installed build via the native Android client), and AppCheck validates the archive, calculates its SHA-256 digest, runs independent static security analysis across **MobSF**, **Androguard**, and **Quark Engine**, normalises and deduplicates findings into a unified schema, correlates evidence-backed finding relationships, computes a deterministic security score (0–100, Grade A–F) excluding permission declarations, evaluates OWASP MASVS security rules, and presents scan history, relationship graphs, and printable security reports.
 
-## What is implemented
+Results are indicative only. AppCheck never executes an uploaded APK and never claims that an application is secure.
 
-- **APK analysis:** upload one `.apk`, queue a scan, and follow its status. MobSF inspects
-  the manifest, certificate, code and embedded files without running the app.
-- **Findings and assessment:** normalised findings with severity, confidence and
-  recommended fixes; an indicative risk level; payment-rule assessment with OWASP MASVS
-  coverage; a structured printable report.
-- **Transaction evidence:** CSV statement import with SHA-256 hashing and a chain-of-
-  custody log, parsed transactions with filters, cross-source correlation, six togglable
-  fraud-indicator rules, and a printable forensic report (HTML and JSON).
-- **Dashboard:** totals across scans and evidence imports, recent scans, apps and
-  evidence counts, all read from stored data.
-- **Web UI:** responsive React application (desktop sidebar, mobile drawer) covering
-  every endpoint above, with an API-key gate, a persisted light/dark monochrome theme,
-  a command palette (Ctrl/Cmd+K) and clear empty/error/loading states.
+---
 
-## Stack
+## 1. Project Objective
 
-- Frontend: React 19, Vite, TypeScript, Tailwind CSS, Vitest and React Testing Library.
-- Backend: Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic and RQ.
-- Analysis and queue: MobSF v4.7.1 and Redis 7.4.2, both pinned by digest and private.
-- Databases: PostgreSQL in the Compose/Render deployments, SQLite for local runs and tests.
+- Provide a unified, general-purpose Android APK security inspection workflow using three independent static engines (`MobSF`, `Androguard`, and `Quark Engine`).
+- Maintain clean separation between the React web UI, FastAPI backend, background scan worker, analysis engines, and native Android client (`android-native/`).
+- Isolate failures per engine so partial results remain available whenever at least one engine succeeds, with explicit scan completeness indicators.
 
-## Repository layout
+## 2. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 19, Vite 6, TypeScript 5.7, Tailwind CSS 3, `@xyflow/react`, Vitest, React Testing Library |
+| **Backend** | Python 3.12, FastAPI 0.115, Pydantic Settings 2.7, SQLAlchemy 2.0, Alembic 1.14, httpx, RQ 2.1 |
+| **Static Scanners** | MobSF v4.7.1 (REST API), Androguard 4.1.4 (APK/Manifest/DEX), Quark Engine 26.12.1 + `dextrace` (Behaviour rules) |
+| **Queue & Cache** | Redis 7.4.2 + RQ (`appcheck` queue; optional `SYNC_FALLBACK` for single-process environments) |
+| **Database** | PostgreSQL 16 (production / Docker Compose), SQLite with WAL mode (local development & unit tests) |
+| **Android Client** | Native Java WebView shell (`android-native/`, Android SDK 35, minSdk 30, `androidx.webkit`) |
+| **Containerisation** | Docker & Docker Compose |
+
+## 3. Architecture Overview
 
 ```text
-backend/            FastAPI application, tests, Alembic migrations and Docker image
-frontend/           Vite React application and frontend tooling
-docs/               Architecture, MobSF API notes and phase reports
-scripts/            Read-only MobSF probe used by Compose
-docker-compose.yml  Backend, worker, MobSF, Redis and PostgreSQL
-.env.example        Placeholder configuration; copy to .env locally
-PROGRESS.md         Completed and pending work
+Browser / Android Client (React + Vite)
+   │  HTTPS / X-API-Key
+   ▼
+FastAPI Backend (backend/app/main.py)
+   ├── APK validation & SHA-256 storage (services/apk_validation.py, services/storage.py)
+   ├── PostgreSQL / SQLite (scans, scan_engines, findings, scan_permissions, finding_relationships)
+   ├── Redis + RQ Queue ("appcheck") ──► Orchestrator (services/orchestrator.py)
+   │                                           ├──► MobSF v4.7.1 (REST API)
+   │                                           ├──► Androguard 4.1.4 (Manifest / DEX / Permissions)
+   │                                           └──► Quark Engine 26.12.1 (Behaviour rule runner)
+   └── Normaliser, Deduplication, Correlation Graph & Scoring ◄──┘
 ```
 
-## API
+See [docs/APP_ARCHITECTURE.md](docs/APP_ARCHITECTURE.md), [docs/SCANNING_ARCHITECTURE.md](docs/SCANNING_ARCHITECTURE.md), [docs/ENGINE_INTEGRATION.md](docs/ENGINE_INTEGRATION.md), [docs/FINDING_SCHEMA.md](docs/FINDING_SCHEMA.md), [docs/RISK_SCORING.md](docs/RISK_SCORING.md), and [docs/TESTING_RESULTS.md](docs/TESTING_RESULTS.md).
 
-`/health/*` and `/docs` are open. Every `/api/v1/*` route requires the shared API key.
+### Repository Layout
 
-| Endpoint | Method | Result |
-|---|---|---|
-| `/health/live` | GET | Liveness probe |
-| `/health/ready` | GET | Readiness checks for database, Redis and MobSF (`503` with the checks when degraded) |
-| `/api/v1/config` | GET | Public upload limit |
-| `/api/v1/overview` | GET | Dashboard totals across scans and evidence |
-| `/api/v1/scans` | POST | Upload one APK (`multipart/form-data`, field `file`); `202` with the scan record |
-| `/api/v1/scans` | GET | Scan history with pagination, status filter and sort |
-| `/api/v1/scans/{scan_id}` | GET | Status and timestamps, or `404` |
-| `/api/v1/scans/{scan_id}/summary` | GET | Indicative risk level and severity counts |
-| `/api/v1/scans/{scan_id}/assessment` | GET | Payment-rule assessment and MASVS coverage |
-| `/api/v1/scans/{scan_id}/findings` | GET | Paginated findings with a severity filter |
-| `/api/v1/scans/{scan_id}/report` | GET | Raw MobSF JSON report stored for the scan |
-| `/api/v1/scans/{scan_id}` | DELETE | Remove the scan and its stored files |
-| `/api/v1/evidence` | POST/GET | Import a CSV statement / list imports |
-| `/api/v1/evidence/{id}` | GET/DELETE | One import / remove it (custody history is kept) |
-| `/api/v1/evidence/{id}/transactions` | GET | Parsed transactions with direction, counterparty and amount filters |
-| `/api/v1/evidence/{id}/custody` | GET | Chain-of-custody log |
-| `/api/v1/evidence/{id}/flags` | GET | Fraud indicators for review |
-| `/api/v1/evidence/{id}/correlate` | POST | Link matching transactions across sources and refresh indicators |
-| `/api/v1/evidence/{id}/report` | GET | Print-friendly forensic report (`409` until parsing completes) |
-| `/api/v1/evidence/{id}/report.json` | GET | Forensic report data as JSON |
-| `/api/v1/transactions/{id}` | GET | Transaction with its evidence file and custody trail |
-| `/api/v1/transactions/{id}/matches` | GET | Cross-source matches for a transaction |
-| `/api/v1/rules` | GET | Fraud-indicator rules and their enabled state |
-| `/api/v1/rules/{rule_id}` | PATCH | Enable or disable a rule (indicators are rebuilt) |
-
-Upload responses:
-
-| Case | Status |
-|---|---|
-| Valid APK | `202` with `scan_id`, `sha256`, `status: Queued` |
-| Not a `.apk` filename | `415` |
-| Empty file | `422` |
-| Not a ZIP / corrupt ZIP | `422` |
-| Missing `AndroidManifest.xml` | `422` |
-| Encrypted archive | `422` |
-| Too many entries / too large uncompressed | `422` |
-| Unsafe path in filename or ZIP entry | `422` |
-| Larger than the configured limit (default 300 MiB) | `413` |
-| Duplicate APK while an active/completed scan exists | `409` with the existing `scan_id` |
-| Scan queue unavailable | `503` |
-| Unknown scan ID | `404` |
-
-Retry semantics: when the previous scan for an APK is `Failed`, a new upload creates a
-**new scan row with a new `scan_id`**; the failed row is kept for history. A duplicate of
-a scan in any other status returns `409` with that scan's `scan_id`.
-
-No client ever needs the MobSF API key. Only the backend talks to MobSF.
-
-## API access key
-
-Every `/api/v1/*` route requires the shared key from `PAYSHIELD_API_KEY`
-(header `X-API-Key`); `/health/*` and `/docs` stay open. Paste the key into the
-"API access key" card in the UI - it is stored in that browser only.
-
-This is one shared key for the demo, not individual accounts: anyone with it can see
-or delete anyone else's test data. Use synthetic statements only.
-
-## Local setup
-
-### Full stack
-
-```powershell
-Copy-Item .env.example .env   # then fill in random secrets (never commit .env)
-docker compose up -d --build
-# API: http://127.0.0.1:8000/docs
+```text
+android-native/     Canonical Android client (bundles frontend/dist, native APK/app pickers)
+backend/            FastAPI API, Alembic migrations, RQ worker, scanner adapters, pytest suite
+docs/               Phase 1 audit, architecture docs, historical phase notes
+download-site/      Static download page (carries legacy 0.3.0 demo APK artifact)
+frontend/           React + Vite + TypeScript + Tailwind web UI and Vitest suite
+scripts/            Local dev launcher, ADB APK pull helper, read-only MobSF probe
+docker-compose.yml  Full stack: backend, worker, MobSF, Redis, PostgreSQL
+render.yaml         Render deployment blueprint (API + worker + managed DB/KV)
+.env.example        Environment template (copy to .env; never commit .env)
 ```
 
-### Windows host without Docker
+## 4. Prerequisites
 
-When Docker is unavailable but MobSF is installed natively under `.cache/mobsf`
-(Python 3.12 + MobSF v4.7.1), this starts MobSF (`:8008`), the API (`:8010`) and the
-web UI (`:5173`):
+- **Docker Compose stack:** Docker Engine + Docker Compose v2.
+- **Local backend development:** Python 3.12 (e.g., via `uv`), `pip` / `uv`.
+- **Local frontend development:** Node.js 20+ (verified on v24.19.0) and npm.
+- **Native Android client build:** JDK 17, Android SDK Platform 35, and Android `adb` (for USB testing).
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-local.ps1
-```
-
-Keys are read from `.env`; nothing secret is printed. Without Redis the API runs
-scans in-process (`SYNC_FALLBACK=true`) after returning the queued scan record.
-
-### Backend checks
-
-Use Python 3.12 (the Docker image or a matching virtual environment):
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -e "backend[dev]"
-cd backend
-..\.venv\Scripts\ruff check .; ..\.venv\Scripts\ruff format --check .
-..\.venv\Scripts\mypy app; ..\.venv\Scripts\pytest -q
-```
-
-Without Docker or MobSF/Redis, `SYNC_FALLBACK=true` still lets statement imports,
-reports, rules and the UI work end to end; APK scans need the MobSF scanner and the
-Redis queue.
-
-### Frontend
+## 5. Frontend Setup
 
 ```powershell
 npm --prefix frontend install
@@ -156,30 +76,179 @@ npm --prefix frontend run test -- --run
 npm --prefix frontend run build
 ```
 
-The dev server proxies `/api` and `/health` to `PAYSHIELD_API_PROXY` (default
-`http://127.0.0.1:8000`).
+Start the Vite dev server (proxies `/api` and `/health` to `APPCHECK_API_PROXY`, default `http://127.0.0.1:8000`):
 
-## Supported uploads
+```powershell
+npm --prefix frontend run dev
+```
 
-The initial product scope is **single `.apk` files only**. Split APKs, XAPK files and AAB
-files are not supported. Statement imports accept a single `.csv` file.
+## 6. Backend Setup
 
-## Security and scope
+Create a Python 3.12 virtual environment and install dependencies:
 
-- Only scan APKs you are authorised to analyse. Development uses DIVA, InsecureBankv2,
-  OVAA and similar deliberately vulnerable test builds.
-- Uploaded APKs must never be executed on the backend host.
-- Automated analysis does not prove that an application is secure. Findings are
-  presented as indicators with confidence levels, not as a security guarantee.
-- Transaction flags are indicators for review, never confirmed fraud. The forensic
-  report is not independently verified as court-admissible evidence.
-- MobSF, Redis and API secrets must never be exposed to the browser or public network.
-- MobSF and Redis run on an internal Docker network with no host ports and no internet
-  access; see `docs/mobsf-api.md` for the resulting limitations.
+```powershell
+uv venv .venv --python 3.12
+uv pip install --python .venv\Scripts\python.exe -e "backend[dev]"
+```
 
-## Environment notes
+Run quality checks and tests:
 
-- Project files, npm caches, pip caches and temporary files belong on D:.
-- Docker's VM disk currently remains on C: while it has enough internal free space.
-  Do not purge Docker volumes: other projects use the MongoDB and PostgreSQL volumes.
-- The backend development port is `127.0.0.1:8000`; the Vite port is `5173`.
+```powershell
+cd backend
+..\.venv\Scripts\ruff.exe check .
+..\.venv\Scripts\ruff.exe format --check .
+..\.venv\Scripts\mypy.exe app
+..\.venv\Scripts\pytest.exe -q
+```
+
+## 7. Database Configuration
+
+- **Production / Docker Compose:** PostgreSQL 16 via `DATABASE_URL` (`postgresql+psycopg://...`; plain `postgresql://` URLs are automatically normalised to `postgresql+psycopg://`).
+- **Local development & tests:** SQLite (`sqlite:///./data/appcheck.db`) with WAL journal mode, foreign keys enabled, and a configurable `SQLITE_BUSY_TIMEOUT_MS` (default `10000`).
+
+Run Alembic migrations from `backend/`:
+
+```powershell
+..\.venv\Scripts\alembic.exe upgrade head
+```
+
+## 8. Redis and Background Worker Setup
+
+APK scans are queued to Redis (`REDIS_URL`) on the `appcheck` RQ queue and executed asynchronously by the worker process:
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe -m app.workers.start
+```
+
+On startup, `app.workers.start` reconciles any stale active scans that lack a live RQ job (marking them `Failed` with a descriptive reason) before consuming new jobs.
+
+When Redis/workers are unavailable in local or free-tier deployments, set `SYNC_FALLBACK=true` to execute queued scans via FastAPI `BackgroundTasks` in-process after returning `202 Accepted`.
+
+## 9. MobSF Configuration
+
+- MobSF (`opensecurity/mobile-security-framework-mobsf:v4.7.1`) runs on the private `appcheck-internal` Docker network with `MOBSF_API_ONLY=1` and `MOBSF_ASYNC_ANALYSIS=0`, with no host ports exposed.
+- Only the backend API and worker communicate with MobSF using `MOBSF_BASE_URL` and `MOBSF_API_KEY`. The browser and Android client never receive MobSF credentials.
+- For standalone Windows development without Docker, `scripts/start-local.ps1` looks for a native MobSF installation under `.cache/mobsf` on `127.0.0.1:8008`.
+
+## 10. Android Setup
+
+`android-native/` is the canonical Android project (`AppCheckNative`). It invokes `npm run build -- --base /mobile/` inside `frontend/` during Gradle's `preBuild` phase and serves the compiled SPA locally inside a hardened `WebView` (`WebViewAssetLoader`, strict CSP, no file/content URL access).
+
+Configuration properties (Gradle `-P` or environment variables):
+- `appcheckOrigin` / `APPCHECK_ORIGIN`: UI/API origin loaded by the WebView (defaults to `http://127.0.0.1:8010` for local development).
+- `appcheckApiOrigin` / `APPCHECK_API_ORIGIN`: Optional HTTPS upstream health endpoint for hosted builds (empty by default).
+
+From `android-native/` (with `JAVA_HOME` set to JDK 17 and `ANDROID_HOME` pointing to Android SDK 35):
+
+```powershell
+.\gradlew.bat assembleDebug lintDebug
+```
+
+For USB testing against a local backend on port `8010`:
+
+```powershell
+& "$env:ANDROID_HOME/platform-tools/adb.exe" reverse tcp:8010 tcp:8010
+```
+
+Then open **Settings** in the Android app and select **Use USB scanner**.
+
+## 11. Environment Variables
+
+Copy `.env.example` to `.env` and fill in random secrets (never commit `.env`):
+
+| Variable | Description | Default / Example |
+|---|---|---|
+| `ENVIRONMENT` | Runtime mode (`development`, `test`, `production`) | `development` |
+| `DATABASE_URL` | SQLAlchemy database URL | `postgresql+psycopg://appcheck:...@postgres:5432/appcheck` |
+| `REDIS_URL` | Redis connection string for RQ | `redis://:...@redis:6379/0` |
+| `MOBSF_BASE_URL` | Internal MobSF base URL | `http://mobsf:8000` |
+| `MOBSF_API_KEY` | MobSF API key (required in `production`) | *(secret)* |
+| `QUARK_RULES_DIR` | Optional Quark Engine rules directory override | `/opt/quark-rules/rules` (Docker) |
+| `ENGINE_TIMEOUT_SECONDS` | Per-engine timeout budget in seconds | `300` |
+| `OLLAMA_ORIGIN` | Optional local Ollama endpoint for `/api/v1/assistant` | `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | Ollama model tag for `/api/v1/assistant` | `qwen2.5-coder:3b` |
+| `APPCHECK_API_KEY` | Shared API key for `X-API-Key` (`PAYSHIELD_API_KEY` also accepted as fallback alias) | *(secret)* |
+| `CORS_ORIGINS` | Comma-separated allowed browser origins | `http://localhost:5173,http://127.0.0.1:5173` |
+| `SYNC_FALLBACK` | Run scans in-process via `BackgroundTasks` if Redis is down | `false` |
+| `UPLOAD_DIR` | Private APK storage directory | `./uploads` (`/data/uploads` in Docker) |
+| `REPORTS_DIR` | Raw MobSF JSON report storage directory | `./reports` (`/data/reports` in Docker) |
+| `SQLITE_BUSY_TIMEOUT_MS` | SQLite lock timeout in ms | `10000` |
+| `MAX_APK_SIZE_BYTES` | Maximum APK upload size in bytes | `314572800` (300 MiB) |
+| `MAX_ZIP_ENTRIES` | Maximum ZIP entries allowed in an APK | `20000` |
+| `MAX_ZIP_UNCOMPRESSED_BYTES` | Maximum uncompressed APK size in bytes | `524288000` (500 MiB) |
+
+## 12. How to Run the Project
+
+### Option A: Docker Compose (Recommended Full Stack)
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env with strong random passwords/keys
+docker compose up -d --build
+# API docs: http://127.0.0.1:8000/docs
+```
+
+To verify MobSF connectivity inside Compose:
+
+```powershell
+docker compose --profile probe run --rm mobsf-probe
+```
+
+### Option B: Local API + Frontend (Without Docker)
+
+```powershell
+# Terminal 1: Backend API
+$env:DATABASE_URL="sqlite:///./data/appcheck.db"
+$env:SYNC_FALLBACK="true"
+cd backend
+..\.venv\Scripts\alembic.exe upgrade head
+..\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: Frontend dev server
+npm --prefix frontend run dev
+```
+
+Or use `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start-local.ps1` when native MobSF is installed under `.cache/mobsf`.
+
+## 13. API Endpoints
+
+`/health/*` and `/docs` are open. Every `/api/v1/*` route requires `X-API-Key` when `APPCHECK_API_KEY` is configured.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health/live` | `GET` | Liveness probe (`service: "appcheck-api"`) |
+| `/health/ready` | `GET` | Readiness checks for database, Redis, and MobSF |
+| `/api/v1/config` | `GET` | Public upload limit (`max_apk_size_bytes`) |
+| `/api/v1/overview` | `GET` | Dashboard scan, app, and severity totals |
+| `/api/v1/scans/engines/availability` | `GET` | Availability status of MobSF, Androguard, and Quark Engine |
+| `/api/v1/scans` | `POST` | Upload one `.apk` (`202 Accepted` with `scan_id` and `sha256`) |
+| `/api/v1/scans` | `GET` | Paginated scan history with status filter and sort |
+| `/api/v1/scans/{scan_id}` | `GET` | Scan status, score/grade/completeness, metadata, and severity counts |
+| `/api/v1/scans/{scan_id}/summary` | `GET` | Indicative risk level, deterministic score/grade, engine contributions, triggers |
+| `/api/v1/scans/{scan_id}/engines` | `GET` | Independent status, version, duration, finding count & errors per engine |
+| `/api/v1/scans/{scan_id}/permissions` | `GET` | Informational permission and privacy declarations (excluded from score) |
+| `/api/v1/scans/{scan_id}/graph` | `GET` | High/Medium/Low finding nodes and evidence-backed relationship edges |
+| `/api/v1/scans/{scan_id}/assessment` | `GET` | OWASP MASVS security assessment rules and coverage |
+| `/api/v1/scans/{scan_id}/findings` | `GET` | Paginated normalised findings with severity and engine filters |
+| `/api/v1/scans/{scan_id}/report` | `GET` | Raw MobSF or multi-engine JSON report stored for the scan |
+| `/api/v1/scans/{scan_id}` | `DELETE` | Remove scan record, stored APK, report, and MobSF copy |
+| `/api/v1/assistant` | `POST` | Bounded Ollama Q&A over completed/partial findings or permissions |
+
+## 14. Current Limitations
+
+- **Static analysis only:** MobSF inspects APK contents statically; runtime behaviour is not executed or observed.
+- **Single `.apk` scope:** Split APKs, XAPK bundles, and AAB files are not supported.
+- **Shared demo API key:** Authentication uses one shared `APPCHECK_API_KEY` rather than per-user accounts/RBAC. Anyone with the key can view or delete workspace scans.
+- **Android installed-app extraction scope:** `InstalledPackages.java` in `android-native/` currently restricts installed-app extraction to three hardcoded test packages (`jakhar.aseem.diva`, `com.android.insecurebankv2`, `oversecured.ovaa`), whereas the APK file picker (`Upload APK`) supports any `.apk`.
+- **Deployment & Android origin configuration:** `android-native/app/build.gradle` accepts `-PappcheckOrigin` / `APPCHECK_ORIGIN` (defaulting safely to `http://127.0.0.1:8010` for local development) and `-PappcheckApiOrigin` / `APPCHECK_API_ORIGIN`. For Vercel frontend hosting, `frontend/vercel.json` intentionally omits any hardcoded backend rewrite; configure `VITE_API_BASE` at build time or add a `/api/:path*` rewrite to your deployed backend URL. `download-site/` retains the historical `PayShield-Native-demo.apk` (v0.3.0) archive explicitly marked as non-AppCheck until a fresh Android build is compiled with JDK 17 + Android SDK 35.
+- **PostgreSQL & Live MobSF tests:** Require running PostgreSQL and MobSF services respectively.
+
+## 15. Development Roadmap
+
+- **Phase 1 (Completed):** Repository audit, removal of obsolete transaction-evidence & UPI modules, frontend/backend/Android cleanup, `ScannerAdapter` interface preparation, AppCheck branding, and verification.
+- **Three-Engine Pipeline (Implemented):**
+  - Androguard static APK/DEX/manifest/permission analysis adapter (`androguard==4.1.4`).
+  - Quark Engine behavioural & API pattern analysis adapter (`quark-engine==26.12.1`) using the official `quark-rules` dataset.
+  - Multi-engine orchestration with independent per-engine status tracking (`COMPLETED`, `FAILED`, `UNAVAILABLE`), partial scan handling, cross-engine deduplication, evidence-backed finding relationship graph (`@xyflow/react`), separated informational privacy permissions, and deterministic 0–100 / A–F risk scoring.
+- **Future Work:** Per-user authentication/RBAC, live Docker MobSF end-to-end verification in a Docker-enabled environment, and release-signed Android AppCheck distribution.

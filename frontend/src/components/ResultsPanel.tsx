@@ -15,6 +15,8 @@ interface ResultsPanelProps {
   findings: Finding[]
   severity: string
   onSeverityChange: (severity: string) => void
+  engine?: string
+  onEngineChange?: (engine: string) => void
   diff?: Record<number, DiffStatus>
 }
 
@@ -24,6 +26,8 @@ export function ResultsPanel({
   findings,
   severity,
   onSeverityChange,
+  engine = '',
+  onEngineChange,
   diff = {},
 }: ResultsPanelProps) {
   const chipClass = (active: boolean) =>
@@ -59,13 +63,28 @@ export function ResultsPanel({
             </button>
           ))}
         </div>
-        <span
-          className={`badge ${
-            riskStyles[riskLevel] ?? 'border-border bg-transparent text-muted-foreground'
-          }`}
-        >
-          {riskLevel} risk (indicative)
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {onEngineChange ? (
+            <select
+              aria-label="Filter mobile findings by engine"
+              value={engine}
+              onChange={(event) => onEngineChange(event.target.value)}
+              className="min-h-9 rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground"
+            >
+              <option value="">All engines</option>
+              <option value="mobsf">MobSF</option>
+              <option value="androguard">Androguard</option>
+              <option value="quark">Quark Engine</option>
+            </select>
+          ) : null}
+          <span
+            className={`badge ${
+              riskStyles[riskLevel] ?? 'border-border bg-transparent text-muted-foreground'
+            }`}
+          >
+            {riskLevel} risk (indicative)
+          </span>
+        </div>
       </div>
 
       {findings.length === 0 ? (
@@ -79,6 +98,17 @@ export function ResultsPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <SeverityChip severity={finding.severity} />
                 <DiffChip status={diff[finding.id]} />
+                {(finding.contributing_engines && finding.contributing_engines.length > 0
+                  ? finding.contributing_engines
+                  : [finding.source]
+                ).map((eng) => (
+                  <span
+                    key={eng}
+                    className="rounded border border-border bg-secondary/60 px-1.5 py-0.5 font-mono text-[10px] text-foreground"
+                  >
+                    {eng}
+                  </span>
+                ))}
                 <span className="ml-auto text-xs text-muted-foreground">
                   {finding.category} · confidence {finding.confidence}
                 </span>

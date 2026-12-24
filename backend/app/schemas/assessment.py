@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 
 
-class PaymentRuleResultResponse(BaseModel):
+class SecurityRuleResultResponse(BaseModel):
     id: str
     title: str
     masvs: str
@@ -10,8 +10,8 @@ class PaymentRuleResultResponse(BaseModel):
     finding_ids: list[int]
 
 
-class PaymentAssessmentResponse(BaseModel):
+class SecurityAssessmentResponse(BaseModel):
     scan_id: str
     label: str
-    rules: list[PaymentRuleResultResponse]
+    rules: list[SecurityRuleResultResponse]
     masvs_coverage: dict[str, int]

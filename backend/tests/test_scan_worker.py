@@ -45,6 +45,9 @@ class FakeMobsfClient:
         self.closed = True
 
 
+FIXTURE_APK = Path(__file__).parent / "fixtures" / "synthetic_sample.apk"
+
+
 def prepare_scan(
     monkeypatch: pytest.MonkeyPatch,
     session_factory: sessionmaker[Session],
@@ -52,6 +55,7 @@ def prepare_scan(
     fake: FakeMobsfClient,
     *,
     store_apk: bool = True,
+    apk_bytes: bytes = b"apk",
 ) -> str:
     monkeypatch.setattr(scan_worker, "SessionLocal", session_factory)
     monkeypatch.setattr(scan_worker, "get_settings", lambda: settings)
@@ -61,12 +65,12 @@ def prepare_scan(
             session,
             sha256="a" * 64,
             filename="app.apk",
-            size_bytes=10,
+            size_bytes=len(apk_bytes),
         )
     if store_apk:
         uploads = Path(settings.upload_dir)
         uploads.mkdir(parents=True, exist_ok=True)
-        (uploads / f"{scan.sha256}.apk").write_bytes(b"apk")
+        (uploads / f"{scan.sha256}.apk").write_bytes(apk_bytes)
     return scan.id
 
 
@@ -76,7 +80,13 @@ def test_run_scan_completes_and_stores_raw_report(
     settings: Settings,
 ) -> None:
     fake = FakeMobsfClient(report='{"app_name": "demo", "score": 42}')
-    scan_id = prepare_scan(monkeypatch, session_factory, settings, fake)
+    scan_id = prepare_scan(
+        monkeypatch,
+        session_factory,
+        settings,
+        fake,
+        apk_bytes=FIXTURE_APK.read_bytes(),
+    )
 
     scan_worker.run_scan(scan_id)
 
@@ -84,6 +94,7 @@ def test_run_scan_completes_and_stores_raw_report(
         scan = session.get(Scan, scan_id)
         assert scan is not None
         assert scan.status == ScanStatus.COMPLETED.value
+        assert scan.scan_completeness == "complete"
         assert scan.error is None
     report_path = Path(settings.reports_dir) / f"{scan_id}.json"
     assert report_path.read_text(encoding="utf-8") == fake.report
@@ -91,7 +102,32 @@ def test_run_scan_completes_and_stores_raw_report(
     assert fake.closed
 
 
-def test_run_scan_marks_failed_when_mobsf_fails(
+def test_run_scan_marks_partial_when_mobsf_fails_on_valid_apk(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+) -> None:
+    fake = FakeMobsfClient(fail_on="scan")
+    scan_id = prepare_scan(
+        monkeypatch,
+        session_factory,
+        settings,
+        fake,
+        apk_bytes=FIXTURE_APK.read_bytes(),
+    )
+
+    scan_worker.run_scan(scan_id)
+
+    with session_factory() as session:
+        scan = session.get(Scan, scan_id)
+        assert scan is not None
+        assert scan.status == ScanStatus.PARTIAL.value
+        assert scan.scan_completeness == "partial"
+        assert scan.package_name == "com.appcheck.fixture"
+    assert fake.closed
+
+
+def test_run_scan_marks_failed_when_all_engines_fail(
     monkeypatch: pytest.MonkeyPatch,
     session_factory: sessionmaker[Session],
     settings: Settings,
@@ -99,13 +135,13 @@ def test_run_scan_marks_failed_when_mobsf_fails(
     fake = FakeMobsfClient(fail_on="scan")
     scan_id = prepare_scan(monkeypatch, session_factory, settings, fake)
 
-    with pytest.raises(MobsfError):
-        scan_worker.run_scan(scan_id)
+    scan_worker.run_scan(scan_id)
 
     with session_factory() as session:
         scan = session.get(Scan, scan_id)
         assert scan is not None
         assert scan.status == ScanStatus.FAILED.value
+        assert scan.scan_completeness == "incomplete"
         assert scan.error is not None
         assert "scan broke" in scan.error
     assert not (Path(settings.reports_dir) / f"{scan_id}.json").exists()

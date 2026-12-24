@@ -3,15 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta
-      name="description"
-      content="PayShield Android financial application security analysis platform"
-    />
-    <title>PayShield</title>
+    <meta name="description" content="AppCheck — A Mobile Application Security & Inspection Tool" />
+    <title>AppCheck</title>
     <script>
       ;(function () {
         try {
-          var stored = localStorage.getItem('payshield-theme')
+          var stored =
+            localStorage.getItem('appcheck-theme') || localStorage.getItem('payshield-theme')
           var dark =
             stored === 'dark' ||
             (stored !== 'light' &&

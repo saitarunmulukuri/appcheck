@@ -47,6 +47,9 @@ public final class MainActivity extends Activity {
     private static final int APK_LIMIT = 300 * 1024 * 1024;
     private static final String USB_ORIGIN = "http://127.0.0.1:8010";
     private static final String CONNECTION_MODE = "usb-connection";
+    private static final String CUSTOM_ORIGIN = "custom-origin";
+    private static final String ORIGIN_PATTERN =
+        "^(https://[a-zA-Z0-9.-]+(:[0-9]+)?|http://127\\.0\\.0\\.1:[0-9]+)$";
     private String origin;
     private static final String UI_PATH = "/mobile/";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -54,18 +57,18 @@ public final class MainActivity extends Activity {
     private WebView view;
     private InstalledPackages installed;
     private JavaScriptReplyProxy apkReply;
+    private String inspection;
     private ValueCallback<Uri[]> documentReply;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        origin = getPreferences(MODE_PRIVATE).getBoolean(CONNECTION_MODE, false)
-            ? USB_ORIGIN : BuildConfig.PAYSHIELD_ORIGIN;
+        origin = resolveOrigin();
         view = new WebView(this);
         installed = new InstalledPackages(getPackageManager(), getPackageName());
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             new AlertDialog.Builder(this).setTitle("Update Android System WebView")
-                .setMessage("PayShield requires a current Android System WebView to open its Android pickers.")
+                .setMessage("AppCheck requires a current Android System WebView to open its Android pickers.")
                 .setPositiveButton("Close", (dialog, result) -> finish()).show();
             return;
         }
@@ -147,24 +150,60 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        WebViewCompat.addWebMessageListener(view, "PayShieldAndroid", Set.of(origin),
+        WebViewCompat.addWebMessageListener(view, "AppCheckAndroid", Set.of(origin),
             (webView, message, sourceOrigin, isMainFrame, reply) -> {
                 if (!isMainFrame || !trusted(sourceOrigin)) return;
                 String command = message.getData();
                 if ("print".equals(command)) {
                     PrintManager printer = getSystemService(PrintManager.class);
-                    printer.print("PayShield report", view.createPrintDocumentAdapter("PayShield report"), null);
+                    printer.print("AppCheck report", view.createPrintDocumentAdapter("AppCheck report"), null);
                 } else if ("use-usb".equals(command) || "use-hosted".equals(command)) {
                     getPreferences(MODE_PRIVATE).edit().putBoolean(CONNECTION_MODE, "use-usb".equals(command)).apply();
                     recreate();
+                } else if (command != null && command.startsWith("set-origin:")) {
+                    String candidate = normalizeOrigin(command.substring("set-origin:".length()));
+                    if (!isValidOrigin(candidate)) {
+                        android.widget.Toast.makeText(this,
+                            "Enter a valid HTTPS server URL (e.g. https://appcheck.example.com).",
+                            android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    getPreferences(MODE_PRIVATE).edit()
+                        .putString(CUSTOM_ORIGIN, candidate)
+                        .putBoolean(CONNECTION_MODE, false)
+                        .apply();
+                    recreate();
+                } else if (command != null && command.startsWith("permissions:")) {
+                    worker.execute(() -> {
+                        String response;
+                        try {
+                            response = installed.permissions(command.substring(12)).toString();
+                        } catch (Exception unavailable) {
+                            response = "{\"error\":\"App unavailable. Refresh your apps and try again.\"}";
+                        }
+                        String result = response;
+                        runOnUiThread(() -> { if (!isDestroyed()) reply.postMessage(result); });
+                    });
+                } else if ("privacy".equals(command) || (command != null && command.startsWith("manage:"))) {
+                    try {
+                        startActivity("privacy".equals(command)
+                            ? new Intent(android.provider.Settings.ACTION_PRIVACY_SETTINGS)
+                            : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", command.substring(7), null)));
+                    } catch (RuntimeException unavailable) {
+                        android.widget.Toast.makeText(this, "Open Settings and select Privacy or Apps.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
                 } else if ("list-apps".equals(command)) {
                     loadInstalledApps(reply);
-                } else if ("files".equals(command) || (command != null && command.startsWith("stage-app:"))) {
+                } else if ("files".equals(command) || "quick".equals(command) || "deep".equals(command)
+                        || (command != null && command.startsWith("stage-app:"))) {
                     if (apkReply != null || documentReply != null) {
                         reply.postMessage("{\"error\":\"Close the other file picker first.\"}");
                         return;
                     }
                     apkReply = reply;
+                    inspection = "quick".equals(command) || "deep".equals(command) ? command : null;
                     if (command.startsWith("stage-app:")) {
                         prepareInstalledApk(command.substring("stage-app:".length()));
                     } else {
@@ -176,6 +215,31 @@ public final class MainActivity extends Activity {
         if (state == null || !origin.equals(state.getString("origin")) || view.restoreState(state) == null) {
             view.loadUrl(origin + UI_PATH + "index.html");
         }
+    }
+
+    private String resolveOrigin() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (prefs.getBoolean(CONNECTION_MODE, false)) {
+            return USB_ORIGIN;
+        }
+        String custom = normalizeOrigin(prefs.getString(CUSTOM_ORIGIN, ""));
+        if (isValidOrigin(custom)) {
+            return custom;
+        }
+        return BuildConfig.APPCHECK_ORIGIN;
+    }
+
+    private static String normalizeOrigin(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim();
+        while (value.endsWith("/")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        return value;
+    }
+
+    private static boolean isValidOrigin(String value) {
+        return value != null && value.matches(ORIGIN_PATTERN);
     }
 
     private boolean trusted(Uri url) {
@@ -207,8 +271,9 @@ public final class MainActivity extends Activity {
         worker.execute(() -> {
             try {
                 File archive = installed.selectedArchive(packageName);
+                boolean split = installed.isSplitApk(packageName);
                 if (archive.length() > APK_LIMIT) throw new IOException("The installed APK exceeds 300 MiB.");
-                runOnUiThread(() -> finishSelection(packageName + ".apk", archive, null, false));
+                runOnUiThread(() -> finishSelection(packageName + ".apk", archive, null, false, split));
             } catch (IOException error) {
                 result(null, null, error.getMessage());
             } catch (RuntimeException error) {
@@ -276,7 +341,7 @@ public final class MainActivity extends Activity {
     private void stageOnWorker(String name, InputOpener source) {
         File file = null;
         try {
-            file = File.createTempFile("payshield-selection-", ".apk", getCacheDir());
+            file = File.createTempFile("appcheck-selection-", ".apk", getCacheDir());
             try (InputStream stream = source.open(); FileOutputStream output = new FileOutputStream(file)) {
                 if (stream == null) throw new IOException("Android could not open the selected APK.");
                 byte[] buffer = new byte[32768];
@@ -288,6 +353,15 @@ public final class MainActivity extends Activity {
                     if (Thread.currentThread().isInterrupted()) return;
                     output.write(buffer, 0, count);
                 }
+            }
+            if (inspection != null) {
+                String report = LocalReview.read(getPackageManager(), file, name, inspection);
+                runOnUiThread(() -> {
+                    if (apkReply != null && !isDestroyed()) apkReply.postMessage(report);
+                    apkReply = null;
+                    inspection = null;
+                });
+                return;
             }
             result(name, file, null);
             file = null;
@@ -309,6 +383,10 @@ public final class MainActivity extends Activity {
     }
 
     private void finishSelection(String name, File file, String error, boolean temporary) {
+        finishSelection(name, file, error, temporary, false);
+    }
+
+    private void finishSelection(String name, File file, String error, boolean temporary, boolean splitApk) {
         if (apkReply == null || isDestroyed()) {
             if (file != null && temporary) file.delete();
             return;
@@ -320,6 +398,7 @@ public final class MainActivity extends Activity {
                 discard(selected.getAndSet(new StagedApk(path, file, temporary)));
                 message.put("path", path);
                 message.put("name", name);
+                if (splitApk) message.put("splitApk", true);
             }
             if (error != null) message.put("error", error);
             apkReply.postMessage(message.toString());
@@ -327,6 +406,7 @@ public final class MainActivity extends Activity {
             throw new IllegalStateException(badMessage);
         } finally {
             apkReply = null;
+            inspection = null;
         }
     }
 
@@ -345,9 +425,10 @@ public final class MainActivity extends Activity {
     }
 
     private static WebResourceResponse publicHealth(String path) {
+        if (BuildConfig.APPCHECK_API_ORIGIN.isEmpty()) return null;
         HttpURLConnection upstream = null;
         try {
-            upstream = (HttpURLConnection) new URL("https://payshield-api-ty0x.onrender.com" + path).openConnection();
+            upstream = (HttpURLConnection) new URL(BuildConfig.APPCHECK_API_ORIGIN + path).openConnection();
             upstream.setInstanceFollowRedirects(false);
             upstream.setConnectTimeout(8000);
             upstream.setReadTimeout(8000);

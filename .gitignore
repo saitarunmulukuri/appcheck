@@ -21,6 +21,8 @@ venv/
 
 # Local runtime data (anchored: never ignore source folders with these names)
 /backend/data/
+/backend/uploads/
+/backend/reports/
 /data/
 /uploads/
 /reports/

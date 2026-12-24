@@ -34,7 +34,7 @@ const STEPS = [
   {
     icon: ListChecks,
     title: 'Review',
-    text: 'Read the findings, payment-rule assessment and printable report on the scan page.',
+    text: 'Read the findings, security-rule assessment and printable report on the scan page.',
   },
 ]
 
@@ -53,7 +53,7 @@ export function UploadPage({
     <div>
       <PageHeader
         title="Analyse an APK"
-        description="Upload one authorised Android test build for static analysis. Results are indicators for review, not proof that an app is secure."
+        description="Upload one authorised Android APK for static security analysis. Results are indicators for review, not proof that an app is secure."
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -65,7 +65,7 @@ export function UploadPage({
               </a>
               {!canScan ? (
                 <p className="text-sm" role="status">
-                  {connection === 'checking' ? 'Connecting to PayShield…' : null}
+                  {connection === 'checking' ? 'Connecting to AppCheck…' : null}
                   {connection === 'unauthorized' ? (
                     <a href="#/settings" className="underline">
                       Enter an API key in Settings
@@ -123,13 +123,11 @@ export function UploadPage({
             <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-muted-foreground">
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
-                <span>Use only authorised test APKs such as DIVA, InsecureBankv2 or OVAA.</span>
+                <span>Only upload Android APKs that you are authorised to inspect.</span>
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
-                <span>
-                  Do not upload real customer data, credentials or production payment apps.
-                </span>
+                <span>Do not upload sensitive production credentials or personal user data.</span>
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
@@ -144,7 +142,7 @@ export function UploadPage({
               </li>
             </ul>
             <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-              The APK is never executed by PayShield. Scans are processed by the backend and stored
+              The APK is never executed by AppCheck. Scans are processed by the backend and stored
               for this workspace.
             </p>
           </section>

@@ -1,0 +1,45 @@
+# Production HTTPS override for AppCheck on any Linux VPS (no laptop/USB required).
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml build backend
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+#
+# Required in .env on the server:
+#   APPCHECK_DOMAIN=appcheck.yourdomain.com
+#   ENVIRONMENT=production
+#   DATABASE_URL=postgresql+psycopg://appcheck:<password>@postgres:5432/appcheck
+#   REDIS_URL=redis://:<password>@redis:6379/0
+#   POSTGRES_PASSWORD=<strong-password>
+#   REDIS_PASSWORD=<strong-password>
+#   MOBSF_API_KEY=<strong-random-key>
+#   APPCHECK_API_KEY=<strong-random-key>
+#   CORS_ORIGINS=https://appcheck.yourdomain.com
+
+services:
+  backend:
+    ports: !reset []
+    environment:
+      ENVIRONMENT: production
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APPCHECK_DOMAIN: ${APPCHECK_DOMAIN:?APPCHECK_DOMAIN is required}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - edge
+
+volumes:
+  caddy-data:
+    name: appcheck-caddy-data
+  caddy-config:
+    name: appcheck-caddy-config

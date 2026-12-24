@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
-    """Build the PayShield API application."""
+    """Build the AppCheck API application."""
     settings = get_settings()
     application = FastAPI(title=settings.app_name, version="0.1.0")
     application.add_middleware(

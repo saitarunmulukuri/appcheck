@@ -13,6 +13,7 @@ function stepIndex(status: string): number {
     case 'Processing findings':
       return 3
     case 'Completed':
+    case 'Partial':
       return 4
     default:
       return -1
@@ -26,6 +27,9 @@ function badgeLabel(status: string): string {
   if (status === 'Completed') {
     return 'Completed'
   }
+  if (status === 'Partial') {
+    return 'Partial'
+  }
   if (status === 'Failed') {
     return 'Failed'
   }
@@ -36,6 +40,7 @@ const badgeStyles: Record<string, string> = {
   Queued: 'border-border bg-transparent text-muted-foreground',
   'In progress': 'border-foreground/50 bg-transparent text-foreground',
   Completed: 'border-border bg-secondary text-foreground',
+  Partial: 'border-amber-500/50 bg-amber-500/10 text-foreground',
   Failed: 'border-foreground bg-foreground text-background',
 }
 

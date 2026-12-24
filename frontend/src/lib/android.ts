@@ -1,9 +1,10 @@
-interface PayShieldAndroidChannel {
+interface AppCheckAndroidChannel {
   postMessage(value: string): void
   onmessage: ((event: MessageEvent<string>) => void) | null
 }
 
 export interface InstalledApp {
+  access?: Record<string, boolean>
   package: string
   label: string
   versionName: string
@@ -11,16 +12,22 @@ export interface InstalledApp {
   icon: string
   targetSdk: number
   systemApp: boolean
+  splitApk?: boolean
   unavailableReason?: string
 }
 
 interface ApkSelection {
   name?: string
   path?: string
+  splitApk?: boolean
 }
 
-function androidChannel(): PayShieldAndroidChannel | undefined {
-  return (window as Window & { PayShieldAndroid?: PayShieldAndroidChannel }).PayShieldAndroid
+function androidChannel(): AppCheckAndroidChannel | undefined {
+  const win = window as Window & {
+    AppCheckAndroid?: AppCheckAndroidChannel
+    PayShieldAndroid?: AppCheckAndroidChannel
+  }
+  return win.AppCheckAndroid ?? win.PayShieldAndroid
 }
 
 export function hasAndroidPickers(): boolean {
@@ -70,8 +77,38 @@ export function chooseAndroidApk(): Promise<File | null> {
   return send('files', selectionToFile)
 }
 
+export type Review = {
+  mode: 'quick' | 'deep'
+  name: string
+  pkg: string
+  code: string
+  version: string
+  time: number
+  min: number
+  target: number
+  hash: string
+  permissions: string[]
+  components?: Record<string, number>
+  signers?: string[]
+}
+export function inspect(mode: Review['mode']) {
+  return send(mode, (data: Review) => (data.hash ? data : null))
+}
+
 export function listInstalledApps(): Promise<InstalledApp[]> {
   return send('list-apps', (result: { apps: InstalledApp[] }) => result.apps)
+}
+
+export type Snapshot = Omit<Review, 'mode' | 'hash'> & {
+  mode: 'installed'
+  access: Record<string, boolean>
+  sdk: number
+}
+export function readPermissions(pkg: string) {
+  return send('permissions:' + pkg, (result: Snapshot) => result)
+}
+export function openPrivacy(pkg?: string) {
+  androidChannel()?.postMessage(pkg ? 'manage:' + pkg : 'privacy')
 }
 
 export async function stageInstalledApp(packageName: string): Promise<File> {
@@ -80,8 +117,22 @@ export async function stageInstalledApp(packageName: string): Promise<File> {
   return file
 }
 
+export async function stageInstalledAppInfo(
+  packageName: string,
+): Promise<{ file: File; splitApk: boolean }> {
+  return send('stage-app:' + packageName, async (selection: ApkSelection) => {
+    const file = await selectionToFile(selection)
+    if (!file) throw new Error('Android did not return an installed APK.')
+    return { file, splitApk: Boolean(selection.splitApk) }
+  })
+}
+
 export function switchAndroidConnection(useUsb: boolean): void {
   androidChannel()?.postMessage(useUsb ? 'use-usb' : 'use-hosted')
+}
+
+export function setAndroidServerOrigin(origin: string): void {
+  androidChannel()?.postMessage('set-origin:' + origin.trim().replace(/\/+$/, ''))
 }
 
 export function openPrintDialog(): void {

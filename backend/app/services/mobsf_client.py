@@ -25,10 +25,11 @@ class MobsfClient:
         api_key: str,
         *,
         transport: httpx.BaseTransport | None = None,
+        scan_timeout: float = SCAN_TIMEOUT,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
-        self._client = httpx.Client(timeout=SCAN_TIMEOUT, transport=transport)
+        self._client = httpx.Client(timeout=scan_timeout, transport=transport)
 
     def close(self) -> None:
         self._client.close()

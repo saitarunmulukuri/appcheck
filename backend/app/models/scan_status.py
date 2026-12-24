@@ -9,4 +9,5 @@ class ScanStatus(str, Enum):
     SCANNING = "Scanning"
     PROCESSING_FINDINGS = "Processing findings"
     COMPLETED = "Completed"
+    PARTIAL = "Partial"
     FAILED = "Failed"

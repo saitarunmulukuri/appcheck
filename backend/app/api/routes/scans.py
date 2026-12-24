@@ -16,17 +16,30 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from rq import Queue
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.database.session import get_db
 from app.models.finding import Finding
+from app.models.finding_relationship import FindingRelationship
 from app.models.scan import Scan
+from app.models.scan_engine import ScanEngineExecution
+from app.models.scan_permission import ScanPermission
 from app.models.scan_status import ScanStatus
-from app.rules.assessment import assess_payment_rules, masvs_coverage
-from app.schemas.assessment import PaymentAssessmentResponse, PaymentRuleResultResponse
-from app.schemas.finding import FindingListResponse, FindingResponse
+from app.rules.assessment import assess_security_rules, masvs_coverage
+from app.schemas.analysis import (
+    EngineAvailabilityResponse,
+    FindingGraphResponse,
+    GraphEdgeResponse,
+    GraphNodeResponse,
+    PermissionObservationResponse,
+    ScanEngineListResponse,
+    ScanEngineResponse,
+    ScanPermissionsResponse,
+)
+from app.schemas.assessment import SecurityAssessmentResponse, SecurityRuleResultResponse
+from app.schemas.finding import FindingListResponse, FindingResponse, _decode_json_list
 from app.schemas.scan import (
     ScanListResponse,
     ScanResponse,
@@ -37,7 +50,12 @@ from app.schemas.scan import (
 from app.services import apk_validation, scan_service, storage
 from app.services.apk_validation import ApkValidationError
 from app.services.mobsf_client import MobsfClient
-from app.services.readiness import check_mobsf
+from app.services.readiness import (
+    check_androguard,
+    check_mobsf,
+    check_quark,
+    collect_engine_availability,
+)
 from app.services.risk_service import assess_risk
 from app.services.scan_service import DuplicateScanError
 from app.workers.queue import get_queue
@@ -63,6 +81,18 @@ def _severity_counts(db: Session, scan_ids: list[str]) -> dict[str, dict[str, in
     return result
 
 
+@router.get(
+    "/engines/availability",
+    response_model=EngineAvailabilityResponse,
+    summary="Check availability of MobSF, Androguard, and Quark Engine",
+)
+def read_engine_availability(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EngineAvailabilityResponse:
+    """Report current readiness of all configured APK analysis engines."""
+    return EngineAvailabilityResponse(engines=collect_engine_availability(settings))
+
+
 @router.post(
     "",
     response_model=ScanResponse,
@@ -77,12 +107,17 @@ def create_scan(
     background_tasks: BackgroundTasks,
 ) -> ScanResponse:
     """Validate an APK upload, store it privately and create a queued scan."""
-    if not check_mobsf(settings.mobsf_base_url, settings.mobsf_api_key.get_secret_value()):
+    any_engine_ready = (
+        check_mobsf(settings.mobsf_base_url, settings.mobsf_api_key.get_secret_value())
+        or check_androguard()
+        or check_quark(settings.quark_rules_dir)
+    )
+    if not any_engine_ready:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
-                "The APK scanner is unavailable, so this scan could not start. "
-                "Check the system status in Settings."
+                "No APK analysis engine is currently available, so this scan could not start. "
+                "Check engine status in Settings."
             ),
         )
     pending: storage.PendingUpload | None = None
@@ -136,7 +171,7 @@ def create_scan(
                 detail="The scan queue is unavailable",
             ) from exc
         # No background worker in this environment: run the real scan in the
-        # API process after the response, exactly like the evidence fallback.
+        # API process after the response.
         background_tasks.add_task(run_scan, scan.id)
 
     return ScanResponse.from_scan(scan)
@@ -161,8 +196,12 @@ def list_scans(
         query = query.where(Scan.status == status_filter.value)
         count_query = count_query.where(Scan.status == status_filter.value)
 
-    order = Scan.created_at.asc() if sort == "created_at" else Scan.created_at.desc()
-    query = query.order_by(order, Scan.id).offset((page - 1) * page_size).limit(page_size)
+    order = (
+        (Scan.created_at.asc(), Scan.id.asc())
+        if sort == "created_at"
+        else (Scan.created_at.desc(), Scan.id.desc())
+    )
+    query = query.order_by(*order).offset((page - 1) * page_size).limit(page_size)
 
     total = db.scalar(count_query) or 0
     items = db.scalars(query).all()
@@ -198,21 +237,24 @@ def read_scan(
 @router.get(
     "/{scan_id}/summary",
     response_model=ScanSummaryResponse,
-    summary="Indicative risk level for a scan",
+    summary="Indicative risk level, score, grade and engine completeness",
 )
 def read_summary(
     scan_id: str,
     db: Annotated[Session, Depends(get_db)],
 ) -> ScanSummaryResponse:
-    """Return the documented risk rule's result, counts and triggers."""
+    """Return the documented risk score, grade, severity distribution and triggers."""
     scan = scan_service.get_scan(db, scan_id)
     if scan is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Scan not found",
         )
-    findings = db.scalars(select(Finding).where(Finding.scan_id == scan_id)).all()
-    assessment = assess_risk(findings)
+    findings = list(db.scalars(select(Finding).where(Finding.scan_id == scan_id)).all())
+    engines = list(
+        db.scalars(select(ScanEngineExecution).where(ScanEngineExecution.scan_id == scan_id)).all()
+    )
+    assessment = assess_risk(findings, engines)
     counts: dict[str, int] = {level: 0 for level in ("Critical", "High", "Medium", "Low", "Info")}
     for finding in findings:
         counts[finding.severity] = counts.get(finding.severity, 0) + 1
@@ -220,7 +262,15 @@ def read_summary(
         scan_id=scan_id,
         label="indicative risk level",
         risk_level=assessment.risk_level,
+        score=assessment.score,
+        grade=assessment.grade,
         severity_counts=counts,
+        severity_distribution=assessment.severity_distribution,
+        confidence_distribution=assessment.confidence_distribution,
+        engine_contributions=assessment.engine_contributions,
+        scan_completeness=assessment.scan_completeness,
+        completed_engines=assessment.completed_engines,
+        total_engines=assessment.total_engines,
         triggering_findings=[
             TriggeringFinding(id=f.id, severity=f.severity, title=f.title)
             for f in assessment.triggering_findings
@@ -229,15 +279,171 @@ def read_summary(
 
 
 @router.get(
+    "/{scan_id}/engines",
+    response_model=ScanEngineListResponse,
+    summary="Independent status and telemetry of analysis engines for a scan",
+)
+def read_scan_engines(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> ScanEngineListResponse:
+    """Return independent execution records for MobSF, Androguard, and Quark Engine."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+    rows = db.scalars(
+        select(ScanEngineExecution)
+        .where(ScanEngineExecution.scan_id == scan_id)
+        .order_by(ScanEngineExecution.id)
+    ).all()
+    return ScanEngineListResponse(
+        scan_id=scan_id,
+        scan_status=scan.status,
+        scan_completeness=scan.scan_completeness or "complete",
+        engines=[ScanEngineResponse.from_model(row) for row in rows],
+    )
+
+
+@router.get(
+    "/{scan_id}/permissions",
+    response_model=ScanPermissionsResponse,
+    summary="Informational permission and privacy declarations for a scan",
+)
+def read_scan_permissions(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> ScanPermissionsResponse:
+    """Return declared permissions separately from vulnerability severity scoring."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+    rows = db.scalars(
+        select(ScanPermission)
+        .where(ScanPermission.scan_id == scan_id)
+        .order_by(ScanPermission.sensitive.desc(), ScanPermission.permission_name)
+    ).all()
+    return ScanPermissionsResponse(
+        scan_id=scan_id,
+        note=(
+            "Permission declarations and static API references are informational only. "
+            "They do not prove runtime access, grant status, or malicious behaviour, and "
+            "do not raise vulnerability severity."
+        ),
+        items=[PermissionObservationResponse.from_model(row) for row in rows],
+    )
+
+
+@router.get(
+    "/{scan_id}/graph",
+    response_model=FindingGraphResponse,
+    summary="Finding relationship graph nodes and evidence-backed edges",
+)
+def read_finding_graph(
+    scan_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    severity: Annotated[
+        list[Literal["Critical", "High", "Medium", "Low", "Info"]] | None,
+        Query(),
+    ] = None,
+    engine: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=10, le=250)] = 120,
+) -> FindingGraphResponse:
+    """Return High/Medium/Low finding nodes and evidence-backed correlation edges."""
+    scan = scan_service.get_scan(db, scan_id)
+    if scan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan not found",
+        )
+    allowed_severities = set(severity or ["Critical", "High", "Medium", "Low"])
+    severity_order = case(
+        (Finding.severity == "Critical", 0),
+        (Finding.severity == "High", 1),
+        (Finding.severity == "Medium", 2),
+        (Finding.severity == "Low", 3),
+        else_=4,
+    )
+    query = (
+        select(Finding)
+        .where(
+            Finding.scan_id == scan_id,
+            Finding.category != "permission",
+            Finding.severity.in_(allowed_severities),
+        )
+        .order_by(severity_order, Finding.id)
+    )
+    if engine:
+        engine_token = engine.strip().lower()
+        query = query.where(
+            or_(
+                Finding.source == engine_token,
+                Finding.contributing_engines_json.contains(f'"{engine_token}"'),
+            )
+        )
+
+    matched = list(db.scalars(query).all())
+    truncated = len(matched) > limit
+    nodes_rows = matched[:limit]
+    node_ids = {f.id for f in nodes_rows}
+
+    edge_rows = (
+        db.scalars(
+            select(FindingRelationship).where(
+                FindingRelationship.scan_id == scan_id,
+                FindingRelationship.source_finding_id.in_(node_ids),
+                FindingRelationship.target_finding_id.in_(node_ids),
+            )
+        ).all()
+        if node_ids
+        else []
+    )
+
+    nodes = [
+        GraphNodeResponse(
+            id=f.id,
+            title=f.title,
+            severity=f.severity,
+            confidence=f.confidence,
+            category=f.category,
+            source=f.source,
+            contributing_engines=_decode_json_list(f.contributing_engines_json, fallback=f.source),
+            masvs_category=f.masvs_category,
+            affected_component=f.affected_component,
+            affected_class=f.affected_class,
+            affected_method=f.affected_method,
+            file_path=f.file_path,
+            evidence=f.evidence,
+            recommendation=f.recommendation,
+            references=_decode_json_list(f.references_json),
+        )
+        for f in nodes_rows
+    ]
+    edges = [GraphEdgeResponse.from_model(row) for row in edge_rows]
+    return FindingGraphResponse(
+        scan_id=scan_id,
+        nodes=nodes,
+        edges=edges,
+        has_relationships=bool(edges),
+        truncated=truncated,
+    )
+
+
+@router.get(
     "/{scan_id}/assessment",
-    response_model=PaymentAssessmentResponse,
-    summary="Payment-application assessment and MASVS coverage",
+    response_model=SecurityAssessmentResponse,
+    summary="Security-rule assessment and MASVS coverage",
 )
 def read_assessment(
     scan_id: str,
     db: Annotated[Session, Depends(get_db)],
-) -> PaymentAssessmentResponse:
-    """Evaluate the documented payment rules against a scan's findings."""
+) -> SecurityAssessmentResponse:
+    """Evaluate the documented security rules against a scan's findings."""
     scan = scan_service.get_scan(db, scan_id)
     if scan is None:
         raise HTTPException(
@@ -245,12 +451,12 @@ def read_assessment(
             detail="Scan not found",
         )
     findings = db.scalars(select(Finding).where(Finding.scan_id == scan_id)).all()
-    results = assess_payment_rules(findings)
-    return PaymentAssessmentResponse(
+    results = assess_security_rules(findings)
+    return SecurityAssessmentResponse(
         scan_id=scan_id,
         label="indicative assessment",
         rules=[
-            PaymentRuleResultResponse(
+            SecurityRuleResultResponse(
                 id=result.rule.id,
                 title=result.rule.title,
                 masvs=result.rule.masvs,
@@ -278,6 +484,7 @@ def list_findings(
     ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    engine: Annotated[str | None, Query()] = None,
 ) -> FindingListResponse:
     """Return one page of findings for a scan, highest severity first."""
     scan = scan_service.get_scan(db, scan_id)
@@ -292,6 +499,14 @@ def list_findings(
     if severity is not None:
         query = query.where(Finding.severity == severity)
         count_query = count_query.where(Finding.severity == severity)
+    if engine is not None and engine.strip():
+        engine_token = engine.strip().lower()
+        engine_cond = or_(
+            Finding.source == engine_token,
+            Finding.contributing_engines_json.contains(f'"{engine_token}"'),
+        )
+        query = query.where(engine_cond)
+        count_query = count_query.where(engine_cond)
 
     severity_order = case(
         (Finding.severity == "Critical", 0),
@@ -384,7 +599,7 @@ def delete_scan(
         try:
             client.delete_scan(mobsf_md5)
         except Exception:
-            # MobSF's copy is best effort; PayShield's own data is still removed.
+            # MobSF's copy is best effort; AppCheck's own data is still removed.
             pass
         finally:
             client.close()

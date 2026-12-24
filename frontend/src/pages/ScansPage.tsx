@@ -17,16 +17,18 @@ const STATUS_OPTIONS = [
   'Scanning',
   'Processing findings',
   'Completed',
+  'Partial',
   'Failed',
 ] as const
 
 function findingSummary(scan: Scan): string {
-  if (scan.status === 'Completed') {
+  if (scan.status === 'Completed' || scan.status === 'Partial') {
     const counts = scan.severity_counts ?? {}
     const parts = SEVERITIES.filter((level) => (counts[level] ?? 0) > 0).map(
       (level) => `${counts[level]} ${level}`,
     )
-    return parts.length > 0 ? parts.join(' · ') : 'No findings recorded'
+    const base = parts.length > 0 ? parts.join(' · ') : 'No findings recorded'
+    return scan.status === 'Partial' ? `${base} (Partial)` : base
   }
   if (scan.status === 'Failed') {
     return 'Scan failed'
@@ -291,7 +293,7 @@ export function ScansPage() {
                     <a href={`#/scans/${scan.scan_id}`} className="btn btn-secondary btn-sm">
                       Open
                     </a>
-                    {scan.status === 'Completed' ? (
+                    {scan.status === 'Completed' || scan.status === 'Partial' ? (
                       <a href={`#/scans/${scan.scan_id}/report`} className="btn btn-ghost btn-sm">
                         Report
                       </a>

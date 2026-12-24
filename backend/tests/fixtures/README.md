@@ -11,5 +11,5 @@ not synthetic data.
 - Trimmed by: keeping selected top-level keys and the first few entries of each
   list, without changing any value.
 
-The full report stays out of Git (it is stored in the `payshield-backend-reports`
+The full report stays out of Git (it is stored in the `appcheck-backend-reports`
 Docker volume).

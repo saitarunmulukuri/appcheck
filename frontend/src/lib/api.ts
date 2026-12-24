@@ -19,6 +19,10 @@ export interface Scan {
   package_name: string | null
   version_name: string | null
   version_code: number | null
+  risk_score?: number | null
+  risk_grade?: string | null
+  risk_level?: string | null
+  scan_completeness?: string
   created_at: string
   updated_at: string
   error?: string | null
@@ -46,6 +50,14 @@ export interface Finding {
   recommendation: string | null
   verification_status: string
   source: string
+  source_rule_id?: string | null
+  affected_component?: string | null
+  affected_class?: string | null
+  affected_method?: string | null
+  permission_name?: string | null
+  references?: string[]
+  fingerprint?: string | null
+  contributing_engines?: string[]
 }
 
 export interface FindingList {
@@ -66,11 +78,99 @@ export interface Summary {
   scan_id: string
   label: string
   risk_level: string
+  score?: number | null
+  grade?: string | null
   severity_counts: Record<string, number>
+  severity_distribution?: Record<string, number>
+  confidence_distribution?: Record<string, number>
+  engine_contributions?: Record<string, number>
+  scan_completeness?: string
+  completed_engines?: number
+  total_engines?: number
   triggering_findings: TriggeringFinding[]
 }
 
-export interface PaymentRuleResult {
+export interface ScanEngine {
+  engine_name: string
+  engine_version: string | null
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'UNAVAILABLE' | 'SKIPPED' | string
+  started_at: string | null
+  completed_at: string | null
+  duration_ms: number | null
+  finding_count: number
+  error_message: string | null
+  warnings: string[]
+  metadata: Record<string, unknown>
+}
+
+export interface ScanEnginesResponse {
+  scan_id: string
+  scan_status: string
+  scan_completeness: string
+  engines: ScanEngine[]
+}
+
+export interface PermissionObservation {
+  id: number
+  permission_name: string
+  declared: boolean
+  granted: boolean | null
+  runtime_observed: boolean
+  sensitive: boolean
+  purpose: string
+  api_usage_detected: boolean
+  code_evidence: string | null
+  recommended_action: string
+  source_engines: string[]
+}
+
+export interface ScanPermissionsResponse {
+  scan_id: string
+  note: string
+  items: PermissionObservation[]
+}
+
+export interface GraphNode {
+  id: number
+  title: string
+  severity: string
+  confidence: string
+  category: string
+  source: string
+  contributing_engines: string[]
+  masvs_category: string | null
+  affected_component: string | null
+  affected_class: string | null
+  affected_method: string | null
+  file_path: string | null
+  evidence: string | null
+  recommendation: string | null
+  references: string[]
+}
+
+export interface GraphEdge {
+  id: number
+  source_finding_id: number
+  target_finding_id: number
+  relationship_type: string
+  confidence: string
+  is_inferred: boolean
+  evidence: string
+}
+
+export interface FindingGraphResponse {
+  scan_id: string
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  has_relationships: boolean
+  truncated: boolean
+}
+
+export interface EngineAvailabilityResponse {
+  engines: Record<string, string>
+}
+
+export interface SecurityRuleResult {
   id: string
   title: string
   masvs: string
@@ -79,10 +179,10 @@ export interface PaymentRuleResult {
   finding_ids: number[]
 }
 
-export interface PaymentAssessment {
+export interface SecurityAssessment {
   scan_id: string
   label: string
-  rules: PaymentRuleResult[]
+  rules: SecurityRuleResult[]
   masvs_coverage: Record<string, number>
 }
 
@@ -110,101 +210,6 @@ export interface Overview {
   severity_counts: Record<string, number>
   recent_scans: Scan[]
   apps: AppOverview[]
-  evidence: {
-    imports: number
-    transactions: number
-    indicators: number
-  }
-}
-
-export interface Evidence {
-  id: string
-  sha256: string
-  original_filename: string
-  content_type: string
-  size_bytes: number
-  status: string
-  error: string | null
-  row_count: number | null
-  created_at: string
-  updated_at: string
-}
-
-export interface EvidenceList {
-  items: Evidence[]
-  total: number
-  page: number
-  page_size: number
-}
-
-export interface CustodyEvent {
-  id: number
-  action: string
-  actor: string
-  detail: string | null
-  created_at: string
-}
-
-export interface Transaction {
-  id: number
-  occurred_date: string
-  occurred_time: string | null
-  source_app: string
-  counterparty: string
-  direction: string
-  amount_minor: number
-  currency: string
-  upi_reference: string | null
-  status_text: string | null
-  row_number: number
-  parse_confidence: string
-  transaction_id: string | null
-  verification_status: string
-  evidence_source: string
-}
-
-export interface TransactionDetail {
-  transaction: Transaction
-  evidence: Evidence
-  custody: CustodyEvent[]
-}
-
-export interface TransactionList {
-  items: Transaction[]
-  total: number
-  page: number
-  page_size: number
-}
-
-export interface TransactionMatch {
-  link_id: number
-  match_type: string
-  confidence: string
-  transaction: Transaction
-}
-
-export interface FraudFlag {
-  id: number
-  rule_id: string
-  rule_title: string
-  recommendation: string
-  confidence: string
-  evidence: string | null
-  status: string
-  transaction: Transaction
-}
-
-export interface RuleSetting {
-  rule_id: string
-  title: string
-  description: string
-  recommendation: string
-  enabled: boolean
-  updated_at: string
-}
-
-export interface CorrelateResult {
-  links_created: number
 }
 
 export interface HealthStatus {
@@ -224,7 +229,9 @@ export function apiEndpoint(): string {
   }
   return typeof window === 'undefined' ? '' : window.location.origin
 }
-const API_KEY_STORAGE = 'payshield-api-key'
+
+const API_KEY_STORAGE = 'appcheck-api-key'
+const LEGACY_API_KEY_STORAGE = 'payshield-api-key'
 const REQUEST_TIMEOUT_MS = 30_000
 
 export class ApiError extends Error {
@@ -255,7 +262,7 @@ function safeStorage(): Storage | null {
     if (!storage) {
       return null
     }
-    const probe = '__payshield_probe__'
+    const probe = '__appcheck_probe__'
     storage.setItem(probe, '1')
     storage.removeItem(probe)
     return storage
@@ -266,7 +273,9 @@ function safeStorage(): Storage | null {
 
 export function getStoredApiKey(): string {
   try {
-    const stored = safeStorage()?.getItem(API_KEY_STORAGE) ?? ''
+    const storage = safeStorage()
+    const stored =
+      storage?.getItem(API_KEY_STORAGE) ?? storage?.getItem(LEGACY_API_KEY_STORAGE) ?? ''
     if (!stored) {
       return ''
     }
@@ -289,6 +298,7 @@ export function storeApiKey(value: string): boolean {
       storage.setItem(API_KEY_STORAGE, key)
     } else {
       storage.removeItem(API_KEY_STORAGE)
+      storage.removeItem(LEGACY_API_KEY_STORAGE)
     }
     return true
   } catch {
@@ -371,7 +381,7 @@ function fallbackMessage(status: number): string {
     return 'The service is temporarily unavailable. Try again shortly.'
   }
   if (status >= 500) {
-    return 'The PayShield API ran into a server error. Try again.'
+    return 'The AppCheck API ran into a server error. Try again.'
   }
   return `Request failed (HTTP ${status}).`
 }
@@ -413,30 +423,19 @@ async function toApiError(response: Response): Promise<ApiError> {
 function networkError(): ApiError {
   return new ApiError(
     0,
-    'Cannot reach the PayShield API. Check your connection and try again.',
+    'Cannot reach the AppCheck API. Check your connection and try again.',
     null,
   )
 }
 
-export async function requestText(path: string): Promise<string> {
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      headers: authHeaders(),
-      signal: AbortSignal.timeout ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined,
-    })
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error
-    }
-    throw networkError()
-  }
-  if (!response.ok) {
-    throw await toApiError(response)
-  }
-  return response.text()
+export function askAssistant(question: string, scan_id?: string, permissions?: string[]) {
+  return request<{ answer: string; scope: string }>('/api/v1/assistant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, scan_id, permissions }),
+    signal: AbortSignal.timeout(100000),
+  })
 }
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -527,7 +526,7 @@ export function uploadApk(file: File, onProgress?: (percent: number) => void): P
       reject(
         new ApiError(
           0,
-          'Cannot reach the PayShield API. Check your connection and try again.',
+          'Cannot reach the AppCheck API. Check your connection and try again.',
           null,
         ),
       )
@@ -572,7 +571,7 @@ export function getSummary(scanId: string): Promise<Summary> {
   return request(`/api/v1/scans/${encodeURIComponent(scanId)}/summary`)
 }
 
-export function getAssessment(scanId: string): Promise<PaymentAssessment> {
+export function getAssessment(scanId: string): Promise<SecurityAssessment> {
   return request(`/api/v1/scans/${encodeURIComponent(scanId)}/assessment`)
 }
 
@@ -607,7 +606,7 @@ export async function validateApiKey(candidate: string): Promise<void> {
   if (!payload || typeof payload.max_apk_size_bytes !== 'number') {
     throw new ApiError(
       0,
-      `The service at ${API_BASE || window.location.origin} did not answer like the PayShield API. Check the API address.`,
+      `The service at ${API_BASE || window.location.origin} did not answer like the AppCheck API. Check the API address.`,
       null,
     )
   }
@@ -621,120 +620,45 @@ export function deleteScan(scanId: string): Promise<void> {
   return requestNoContent(`/api/v1/scans/${encodeURIComponent(scanId)}`, { method: 'DELETE' })
 }
 
-export function deleteEvidence(evidenceId: string): Promise<void> {
-  return requestNoContent(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`, {
-    method: 'DELETE',
-  })
-}
-
-export interface EvidenceListParams {
-  page?: number
-  pageSize?: number
-}
-
-export function listEvidence(params: EvidenceListParams = {}): Promise<EvidenceList> {
-  const query = new URLSearchParams()
-  query.set('page', String(params.page ?? 1))
-  query.set('page_size', String(params.pageSize ?? 50))
-  return request(`/api/v1/evidence?${query.toString()}`)
-}
-
-export function getEvidence(evidenceId: string): Promise<Evidence> {
-  return request(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`)
-}
-
-export function importStatement(file: File): Promise<Evidence> {
-  const form = new FormData()
-  form.append('file', file)
-  return request('/api/v1/evidence', { method: 'POST', body: form })
-}
-
-export function getCustody(evidenceId: string): Promise<CustodyEvent[]> {
-  return request(`/api/v1/evidence/${encodeURIComponent(evidenceId)}/custody`)
-}
-
-export interface TransactionFilters {
-  direction?: string
-  counterparty?: string
-  minAmountMinor?: number
-  maxAmountMinor?: number
-  page?: number
-  pageSize?: number
-}
-
-export function getTransactions(
-  evidenceId: string,
-  filters: TransactionFilters = {},
-): Promise<TransactionList> {
-  const params = new URLSearchParams({ page_size: String(filters.pageSize ?? 100) })
-  if (filters.direction) {
-    params.set('direction', filters.direction)
-  }
-  if (filters.counterparty) {
-    params.set('counterparty', filters.counterparty)
-  }
-  if (filters.minAmountMinor !== undefined) {
-    params.set('min_amount', String(filters.minAmountMinor))
-  }
-  if (filters.maxAmountMinor !== undefined) {
-    params.set('max_amount', String(filters.maxAmountMinor))
-  }
-  if (filters.page !== undefined) {
-    params.set('page', String(filters.page))
-  }
+export function getFindings(
+  scanId: string,
+  severity?: string,
+  engine?: string,
+): Promise<FindingList> {
+  const sevFilter = severity ? `&severity=${encodeURIComponent(severity)}` : ''
+  const engineFilter = engine ? `&engine=${encodeURIComponent(engine)}` : ''
   return request(
-    `/api/v1/evidence/${encodeURIComponent(evidenceId)}/transactions?${params.toString()}`,
+    `/api/v1/scans/${encodeURIComponent(scanId)}/findings?page_size=100${sevFilter}${engineFilter}`,
   )
 }
 
-export function formatAmount(amountMinor: number): string {
-  return (amountMinor / 100).toLocaleString('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-  })
+export function getScanEngines(scanId: string): Promise<ScanEnginesResponse> {
+  return request(`/api/v1/scans/${encodeURIComponent(scanId)}/engines`)
 }
 
-export function getTransactionDetail(transactionId: number): Promise<TransactionDetail> {
-  return request(`/api/v1/transactions/${transactionId}`)
+export function getScanPermissions(scanId: string): Promise<ScanPermissionsResponse> {
+  return request(`/api/v1/scans/${encodeURIComponent(scanId)}/permissions`)
 }
 
-export function getMatches(transactionId: number): Promise<TransactionMatch[]> {
-  return request(`/api/v1/transactions/${transactionId}/matches`)
+export function getFindingGraph(
+  scanId: string,
+  params?: { severities?: string[]; engine?: string },
+): Promise<FindingGraphResponse> {
+  const query = new URLSearchParams()
+  if (params?.severities) {
+    for (const sev of params.severities) {
+      query.append('severity', sev)
+    }
+  }
+  if (params?.engine) {
+    query.set('engine', params.engine)
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return request(`/api/v1/scans/${encodeURIComponent(scanId)}/graph${suffix}`)
 }
 
-export function getFlags(evidenceId: string): Promise<FraudFlag[]> {
-  return request(`/api/v1/evidence/${encodeURIComponent(evidenceId)}/flags`)
-}
-
-export function correlateEvidence(evidenceId: string): Promise<CorrelateResult> {
-  return request(`/api/v1/evidence/${encodeURIComponent(evidenceId)}/correlate`, {
-    method: 'POST',
-  })
-}
-
-export function getEvidenceReportHtml(evidenceId: string): Promise<string> {
-  return requestText(`/api/v1/evidence/${encodeURIComponent(evidenceId)}/report`)
-}
-
-export function getEvidenceReportJson(evidenceId: string): Promise<unknown> {
-  return request(`/api/v1/evidence/${encodeURIComponent(evidenceId)}/report.json`)
-}
-
-export function getRules(): Promise<RuleSetting[]> {
-  return request('/api/v1/rules')
-}
-
-export function updateRule(ruleId: string, enabled: boolean): Promise<RuleSetting> {
-  return request(`/api/v1/rules/${encodeURIComponent(ruleId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled }),
-  })
-}
-
-export function getFindings(scanId: string, severity?: string): Promise<FindingList> {
-  const filter = severity ? `&severity=${encodeURIComponent(severity)}` : ''
-  return request(`/api/v1/scans/${encodeURIComponent(scanId)}/findings?page_size=100${filter}`)
+export function getEngineAvailability(): Promise<EngineAvailabilityResponse> {
+  return request('/api/v1/scans/engines/availability')
 }
 
 /** Fetch every page of a scan's findings (used for reports and diffing). */
@@ -805,15 +729,24 @@ export async function getHealthStatus(): Promise<HealthStatus> {
 }
 
 export function isTerminal(status: string): boolean {
-  return status === 'Completed' || status === 'Failed'
+  return status === 'Completed' || status === 'Partial' || status === 'Failed'
 }
 
-export function statusState(status: string): 'queued' | 'scanning' | 'completed' | 'failed' {
+export function isAnalyzableStatus(status: string): boolean {
+  return status === 'Completed' || status === 'Partial'
+}
+
+export function statusState(
+  status: string,
+): 'queued' | 'scanning' | 'completed' | 'partial' | 'failed' {
   if (status === 'Queued') {
     return 'queued'
   }
   if (status === 'Completed') {
     return 'completed'
+  }
+  if (status === 'Partial') {
+    return 'partial'
   }
   if (status === 'Failed') {
     return 'failed'

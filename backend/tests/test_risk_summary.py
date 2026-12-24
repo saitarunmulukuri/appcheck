@@ -24,6 +24,12 @@ def make_finding(severity: str, key: str = "x") -> Finding:
     )
 
 
+def test_permission_does_not_raise_risk() -> None:
+    permission = make_finding("Critical")
+    permission.category = "permission"
+    assert assess_risk([permission]) == assess_risk([])
+
+
 def test_risk_rule_branches() -> None:
     assert assess_risk([]).risk_level == "Low"
     assert assess_risk([make_finding("Medium")] * 4).risk_level == "Low"

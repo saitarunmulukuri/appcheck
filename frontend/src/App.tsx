@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { lazy, Suspense } from 'react'
 import { KeyRound, SearchX, WifiOff } from 'lucide-react'
 
 import { AppShell, type ShellNotice } from '@/components/AppShell'
 import { EmptyState, LoadingState } from '@/components/States'
 import { OverviewPage } from '@/pages/OverviewPage'
+import { DeviceScan } from '@/pages/DeviceScan'
 import type { ApiConnectionStatus } from '@/pages/SettingsPage'
 import { ApiError, errorMessage, getConfig, uploadApk } from '@/lib/api'
 import { hasAndroidPickers } from '@/lib/android'
@@ -17,12 +18,6 @@ const InstalledAppsPage = lazy(() =>
 const AppsPage = lazy(() =>
   import('@/pages/AppsPage').then((module) => ({ default: module.AppsPage })),
 )
-const EvidencePage = lazy(() =>
-  import('@/pages/EvidencePage').then((module) => ({ default: module.EvidencePage })),
-)
-const RulesPage = lazy(() =>
-  import('@/pages/RulesPage').then((module) => ({ default: module.RulesPage })),
-)
 const ScanDetailPage = lazy(() =>
   import('@/pages/ScanDetailPage').then((module) => ({ default: module.ScanDetailPage })),
 )
@@ -32,20 +27,12 @@ const ScansPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 )
-const TransactionDetailPage = lazy(() =>
-  import('@/pages/TransactionDetailPage').then((module) => ({
-    default: module.TransactionDetailPage,
-  })),
-)
 const UploadPage = lazy(() =>
   import('@/pages/UploadPage').then((module) => ({ default: module.UploadPage })),
 )
 
 const ReportPage = lazy(() =>
   import('@/pages/ReportPage').then((module) => ({ default: module.ReportPage })),
-)
-const EvidenceReportPage = lazy(() =>
-  import('@/pages/EvidenceReportPage').then((module) => ({ default: module.EvidenceReportPage })),
 )
 
 type ScopedNotice = ShellNotice & { path?: string }
@@ -58,7 +45,6 @@ export default function App() {
   const [progress, setProgress] = useState<number | null>(null)
   const [uploadError, setUploadError] = useState('')
   const [notice, setNotice] = useState<ScopedNotice | null>(null)
-  const lastEvidenceIdRef = useRef<string | null>(null)
 
   const checkConfig = useCallback(async () => {
     setApiStatus('checking')
@@ -96,7 +82,7 @@ export default function App() {
         kind: 'success',
         path: target,
         message:
-          scan.status === 'Completed'
+          scan.status === 'Completed' || scan.status === 'Partial'
             ? `Uploaded "${file.name}". The scan finished and results are shown below.`
             : `Uploaded "${file.name}". The scan is ${scan.status.toLowerCase()} and this page updates automatically.`,
       })
@@ -149,14 +135,6 @@ export default function App() {
       ? { kind: notice.kind, message: notice.message }
       : null
 
-  const navigateEvidence = useCallback((id: string | null) => {
-    navigate(id ? `/evidence/${encodeURIComponent(id)}` : '/evidence')
-  }, [])
-
-  const openTransaction = useCallback((transactionId: number) => {
-    navigate(`/transactions/${transactionId}`)
-  }, [])
-
   function renderRoute() {
     if (route.path === '/') {
       return <OverviewPage />
@@ -183,9 +161,6 @@ export default function App() {
     if (route.path === '/installed-apps') {
       return <InstalledAppsPage canScan={apiStatus === 'ok' && !uploading} />
     }
-    if (route.path === '/rules') {
-      return <RulesPage />
-    }
 
     if (first === 'scans' && route.segments.length === 2 && route.segments[1]) {
       return <ScanDetailPage key={route.segments[1]} scanId={route.segments[1]} />
@@ -196,64 +171,6 @@ export default function App() {
         <Suspense fallback={<LoadingState label="Loading report..." />}>
           <ReportPage key={scanId} scanId={scanId} onBack={() => navigate(`/scans/${scanId}`)} />
         </Suspense>
-      )
-    }
-
-    if (route.path === '/evidence') {
-      return (
-        <EvidencePage onSelectEvidence={navigateEvidence} onOpenTransaction={openTransaction} />
-      )
-    }
-    if (first === 'evidence' && route.segments.length === 2 && route.segments[1]) {
-      return (
-        <EvidencePage
-          evidenceId={route.segments[1]}
-          onSelectEvidence={navigateEvidence}
-          onOpenTransaction={openTransaction}
-        />
-      )
-    }
-    if (first === 'evidence' && route.segments.length === 3 && route.segments[2] === 'report') {
-      return (
-        <Suspense fallback={<LoadingState label="Loading forensic report..." />}>
-          <EvidenceReportPage key={route.segments[1]} evidenceId={route.segments[1]} />
-        </Suspense>
-      )
-    }
-
-    if (first === 'transactions' && route.segments.length === 2 && route.segments[1]) {
-      const raw = route.segments[1]
-      const transactionId = /^\d+$/.test(raw) ? Number(raw) : NaN
-      if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
-        return (
-          <EmptyState
-            headingLevel={1}
-            icon={<SearchX className="h-5 w-5" aria-hidden="true" />}
-            title="Transaction not found"
-            description="The transaction link is not valid. Return to the evidence list and open a transaction again."
-            action={
-              <a href="#/evidence" className="btn btn-secondary btn-sm">
-                Back to transaction evidence
-              </a>
-            }
-          />
-        )
-      }
-      return (
-        <TransactionDetailPage
-          key={transactionId}
-          transactionId={transactionId}
-          onEvidenceLoaded={(id) => {
-            lastEvidenceIdRef.current = id
-          }}
-          onBack={() =>
-            navigate(
-              lastEvidenceIdRef.current
-                ? `/evidence/${encodeURIComponent(lastEvidenceIdRef.current)}`
-                : '/evidence',
-            )
-          }
-        />
       )
     }
 
@@ -273,6 +190,8 @@ export default function App() {
   }
 
   function renderContent() {
+    if (route.path === '/inspect' || (route.path === '/' && hasAndroidPickers()))
+      return <DeviceScan connection={apiStatus} retry={checkConfig} />
     if (isSettings) {
       return (
         <SettingsPage
@@ -288,7 +207,7 @@ export default function App() {
       return renderRoute()
 
     if (apiStatus === 'checking') {
-      return <LoadingState label="Connecting to the PayShield API..." />
+      return <LoadingState label="Connecting to the AppCheck API..." />
     }
 
     if (apiStatus === 'unauthorized') {
@@ -297,7 +216,7 @@ export default function App() {
           headingLevel={1}
           icon={<KeyRound className="h-5 w-5" aria-hidden="true" />}
           title="API key required"
-          description="The PayShield API rejected the request because the API key is missing or invalid. Enter the shared key in Settings to continue."
+          description="The AppCheck API rejected the request because the API key is missing or invalid. Enter the shared key in Settings to continue."
           action={
             <a href="#/settings" className="btn btn-primary btn-sm">
               Open settings
@@ -312,7 +231,7 @@ export default function App() {
         <EmptyState
           headingLevel={1}
           icon={<WifiOff className="h-5 w-5" aria-hidden="true" />}
-          title="Cannot reach the PayShield API"
+          title="Cannot reach the AppCheck API"
           description="Check your connection and that the backend service is running, then try again."
           action={
             <button

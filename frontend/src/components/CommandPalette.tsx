@@ -4,16 +4,14 @@ import {
   FileSearch2,
   History,
   LayoutDashboard,
-  ReceiptText,
+  Package,
   Settings,
-  SlidersHorizontal,
   Smartphone,
   UploadCloud,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-import { type Evidence, type Scan, getOverview, listEvidence } from '@/lib/api'
-import { formatDateTime } from '@/lib/format'
+import { type Scan, getOverview } from '@/lib/api'
 import { navigate } from '@/lib/router'
 
 const NAV_ENTRIES: { label: string; hint: string; icon: LucideIcon; to: string }[] = [
@@ -21,13 +19,7 @@ const NAV_ENTRIES: { label: string; hint: string; icon: LucideIcon; to: string }
   { label: 'Upload APK', hint: 'Analyse an APK', icon: UploadCloud, to: '/upload' },
   { label: 'Scan history', hint: 'Every uploaded APK', icon: History, to: '/scans' },
   { label: 'Apps', hint: 'Grouped applications', icon: Smartphone, to: '/apps' },
-  {
-    label: 'Transaction evidence',
-    hint: 'Imports and indicators',
-    icon: ReceiptText,
-    to: '/evidence',
-  },
-  { label: 'Fraud rules', hint: 'Indicator settings', icon: SlidersHorizontal, to: '/rules' },
+  { label: 'Installed apps', hint: 'Android device apps', icon: Package, to: '/installed-apps' },
   { label: 'Settings', hint: 'API key and status', icon: Settings, to: '/settings' },
 ]
 
@@ -49,7 +41,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [scans, setScans] = useState<Scan[]>([])
-  const [evidence, setEvidence] = useState<Evidence[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
   const selectedRef = useRef(false)
@@ -79,19 +70,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       return
     }
     let cancelled = false
-    Promise.allSettled([getOverview(), listEvidence({ page: 1, pageSize: 25 })]).then(
-      ([overviewResult, evidenceResult]) => {
-        if (cancelled) {
-          return
+    getOverview()
+      .then((overview) => {
+        if (!cancelled) {
+          setScans(overview.recent_scans)
         }
-        if (overviewResult.status === 'fulfilled') {
-          setScans(overviewResult.value.recent_scans)
-        }
-        if (evidenceResult.status === 'fulfilled') {
-          setEvidence(evidenceResult.value.items)
-        }
-      },
-    )
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -114,14 +99,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         hint: `${scan.filename} · ${scan.status}`,
         icon: FileSearch2,
         to: `/scans/${scan.scan_id}`,
-      })),
-      ...evidence.map((item) => ({
-        id: `evidence-${item.id}`,
-        group: 'Statement imports',
-        label: item.original_filename,
-        hint: `${item.row_count ?? 0} rows · ${formatDateTime(item.created_at)}`,
-        icon: ReceiptText,
-        to: `/evidence/${item.id}`,
       })),
     ]
     const needle = query.trim().toLowerCase()
@@ -152,7 +129,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return [...groups.values()].flatMap((entries) =>
       entries.sort((a, b) => a.score - b.score || a.order - b.order).map((entry) => entry.item),
     )
-  }, [query, scans, evidence])
+  }, [query, scans])
 
   const activeIndex = Math.min(active, Math.max(0, items.length - 1))
 
@@ -219,8 +196,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               setActive(0)
             }}
             onKeyDown={onInputKeyDown}
-            placeholder="Jump to a page, scan or statement..."
-            aria-label="Search pages, scans and statements"
+            placeholder="Jump to a page or scan..."
+            aria-label="Search pages and scans"
             role="combobox"
             aria-expanded="true"
             aria-controls="command-palette-list"

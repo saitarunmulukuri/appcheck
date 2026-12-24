@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app.services import evidence_service
+from app.services import scan_service
 
 
 def test_api_responses_are_marked_no_store(client: TestClient) -> None:
@@ -24,13 +24,10 @@ def test_unhandled_errors_return_generic_json(client: TestClient, monkeypatch) -
     def boom(*args: object, **kwargs: object) -> None:
         raise RuntimeError("database password is hunter2")
 
-    monkeypatch.setattr(evidence_service, "create_import", boom)
+    monkeypatch.setattr(scan_service, "get_scan", boom)
 
     with TestClient(client.app, raise_server_exceptions=False) as error_client:
-        response = error_client.post(
-            "/api/v1/evidence",
-            files={"file": ("statement.csv", b"Date,Amount\n2026-12-20,10\n", "text/csv")},
-        )
+        response = error_client.get("/api/v1/scans/scan-123")
 
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}

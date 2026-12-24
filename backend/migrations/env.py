@@ -5,16 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.database.base import Base
-from app.models import (  # noqa: F401
-    CustodyEvent,
-    EvidenceImport,
-    Finding,
-    FraudFlag,
-    RuleSetting,
-    Scan,
-    Transaction,
-    TransactionLink,
-)
+from app.models import Finding, Scan  # noqa: F401
 
 config = context.config
 

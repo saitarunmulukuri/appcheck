@@ -130,8 +130,8 @@ export function UploadCard({
       <div className="mb-4">
         <h2 className="card-title text-base">Upload APK for Analysis</h2>
         <p className="card-description">
-          Choose an authorised Android test build. The file is validated and stored privately before
-          the static scan starts.
+          Choose an authorised Android APK. The file is validated and stored privately before the
+          static scan starts.
         </p>
       </div>
 
@@ -164,7 +164,7 @@ export function UploadCard({
               {dragging ? 'Drop the APK to select it' : 'Drag an APK here, or tap to choose a file'}
             </span>
             <span className="text-xs text-muted-foreground">
-              Single .apk file only · tested with authorised builds (DIVA, InsecureBankv2, OVAA)
+              Single .apk file only · general Android applications supported
             </span>
             <input
               ref={input}

@@ -6,16 +6,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.models.evidence import EvidenceImport, Transaction
 from app.models.finding import Finding
-from app.models.fraud import FraudFlag
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
-from app.schemas.overview import (
-    AppOverviewResponse,
-    EvidenceOverviewResponse,
-    OverviewResponse,
-)
+from app.schemas.overview import AppOverviewResponse, OverviewResponse
 from app.schemas.scan import ScanResponse, empty_severity_counts
 from app.services.risk_service import assess_risk
 
@@ -50,10 +44,10 @@ def _app_key(scan: Scan) -> str:
 @router.get(
     "/overview",
     response_model=OverviewResponse,
-    summary="Dashboard totals across scans and evidence imports",
+    summary="Dashboard totals across APK scans and applications",
 )
 def read_overview(db: Annotated[Session, Depends(get_db)]) -> OverviewResponse:
-    """Aggregate real scan and evidence rows for the dashboard."""
+    """Aggregate real scan and finding rows for the dashboard."""
     scans = list(db.scalars(select(Scan).order_by(Scan.created_at.desc(), Scan.id.desc())).all())
     counts_by_scan = _counts_by_scan(db)
 
@@ -63,11 +57,10 @@ def read_overview(db: Annotated[Session, Depends(get_db)]) -> OverviewResponse:
 
     apps: list[AppOverviewResponse] = []
     totals = empty_severity_counts()
+    finished_statuses = {ScanStatus.COMPLETED.value, ScanStatus.PARTIAL.value}
     for key, group in grouped.items():
         latest = group[0]
-        completed = next(
-            (scan for scan in group if scan.status == ScanStatus.COMPLETED.value), None
-        )
+        completed = next((scan for scan in group if scan.status in finished_statuses), None)
         completed_counts = (
             counts_by_scan.get(completed.id, empty_severity_counts())
             if completed
@@ -97,14 +90,13 @@ def read_overview(db: Annotated[Session, Depends(get_db)]) -> OverviewResponse:
             )
         )
 
-    evidence = EvidenceOverviewResponse(
-        imports=int(db.scalar(select(func.count()).select_from(EvidenceImport)) or 0),
-        transactions=int(db.scalar(select(func.count()).select_from(Transaction)) or 0),
-        indicators=int(db.scalar(select(func.count()).select_from(FraudFlag)) or 0),
-    )
     return OverviewResponse(
         scans_total=len(scans),
-        scans_completed=sum(1 for scan in scans if scan.status == ScanStatus.COMPLETED.value),
+        scans_completed=sum(
+            1
+            for scan in scans
+            if scan.status in {ScanStatus.COMPLETED.value, ScanStatus.PARTIAL.value}
+        ),
         scans_active=sum(1 for scan in scans if scan.status in ACTIVE_STATUSES),
         scans_failed=sum(1 for scan in scans if scan.status == ScanStatus.FAILED.value),
         apps_total=len(apps),
@@ -114,5 +106,4 @@ def read_overview(db: Annotated[Session, Depends(get_db)]) -> OverviewResponse:
             for scan in scans[:RECENT_SCAN_LIMIT]
         ],
         apps=apps,
-        evidence=evidence,
     )

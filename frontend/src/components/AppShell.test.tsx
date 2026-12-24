@@ -20,15 +20,9 @@ function mockFetch() {
             severity_counts: {},
             recent_scans: [],
             apps: [],
-            evidence: { imports: 0, transactions: 0, indicators: 0 },
           }),
           { status: 200 },
         )
-      }
-      if (url.includes('/api/v1/evidence')) {
-        return new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 25 }), {
-          status: 200,
-        })
       }
       return new Response('{}', { status: 200 })
     }),
@@ -69,7 +63,7 @@ describe('AppShell command palette', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
     const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
     expect(dialog).toBeInTheDocument()
-    const input = screen.getByRole('combobox', { name: 'Search pages, scans and statements' })
+    const input = screen.getByRole('combobox', { name: 'Search pages and scans' })
     expect(input).toHaveFocus()
 
     await userEvent.type(input, 'settings')

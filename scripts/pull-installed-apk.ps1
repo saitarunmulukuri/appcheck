@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Pull installed APKs from a USB-connected Android device and submit them to PayShield.
+  Pull installed APKs from a USB-connected Android device and submit them to AppCheck.
 
 .DESCRIPTION
   Lists every installed app on request; with -Package it pulls each chosen app's
   base APK via adb and uploads it to POST /api/v1/scans. Split installs are pulled
-  as their base APK only and flagged, because PayShield accepts single APKs.
+  as their base APK only and flagged, because AppCheck accepts single APKs.
   Only scan apps you are authorised to analyse.
 
 .EXAMPLE
@@ -17,7 +17,7 @@ param(
   [string[]]$Package = @(),
   [switch]$List,
   [string]$ApiBase = 'http://127.0.0.1:8000',
-  [string]$ApiKey = $env:PAYSHIELD_API_KEY,
+  [string]$ApiKey = $(if ($env:APPCHECK_API_KEY) { $env:APPCHECK_API_KEY } else { $env:PAYSHIELD_API_KEY }),
   [string]$OutDir = "$PSScriptRoot\..\.cache\pulled-apks"
 )
 
@@ -47,12 +47,12 @@ if ($List -or $Package.Count -eq 0) {
 if (-not $ApiKey) {
   $envFile = Join-Path $PSScriptRoot '..\.env'
   if (Test-Path -LiteralPath $envFile) {
-    $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^PAYSHIELD_API_KEY=' } | Select-Object -First 1
-    if ($line) { $ApiKey = $line.Substring('PAYSHIELD_API_KEY='.Length) }
+    $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^(APPCHECK_API_KEY|PAYSHIELD_API_KEY)=' } | Select-Object -First 1
+    if ($line) { $ApiKey = ($line -replace '^(APPCHECK_API_KEY|PAYSHIELD_API_KEY)=', '').Trim().Trim('"').Trim("'") }
   }
 }
 if (-not $ApiKey) {
-  throw 'No API key: set PAYSHIELD_API_KEY or pass -ApiKey.'
+  throw 'No API key: set APPCHECK_API_KEY or pass -ApiKey.'
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null

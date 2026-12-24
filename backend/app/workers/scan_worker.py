@@ -7,8 +7,12 @@ from app.core.config import Settings, get_settings
 from app.database.session import SessionLocal
 from app.models.scan import Scan
 from app.models.scan_status import ScanStatus
-from app.services.findings_service import replace_findings
+from app.scanners.androguard.adapter import AndroguardScannerAdapter
+from app.scanners.base import ScannerAdapter
+from app.scanners.mobsf.adapter import MobsfScannerAdapter
+from app.scanners.quark.adapter import QuarkScannerAdapter
 from app.services.mobsf_client import MobsfClient
+from app.services.orchestrator import run_three_engine_scan
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,29 @@ def build_client(settings: Settings) -> MobsfClient:
         settings.mobsf_base_url,
         settings.mobsf_api_key.get_secret_value(),
     )
+
+
+_DEFAULT_BUILD_CLIENT = build_client
+
+
+def build_scanners(settings: Settings) -> list[ScannerAdapter]:
+    """Build all registered scanners for worker execution (patchable in tests)."""
+    client_factory = (
+        (lambda: build_client(settings)) if build_client is not _DEFAULT_BUILD_CLIENT else None
+    )
+    return [
+        MobsfScannerAdapter(
+            settings.mobsf_base_url,
+            settings.mobsf_api_key.get_secret_value(),
+            scan_timeout=float(max(settings.engine_timeout_seconds, 1800)),
+            client_factory=client_factory,
+        ),
+        AndroguardScannerAdapter(),
+        QuarkScannerAdapter(
+            rules_dir=settings.quark_rules_dir,
+            timeout_seconds=settings.engine_timeout_seconds,
+        ),
+    ]
 
 
 def extract_metadata(report_text: str) -> AppMetadata:
@@ -65,7 +92,7 @@ def extract_metadata(report_text: str) -> AppMetadata:
 
 
 def run_scan(scan_id: str) -> None:
-    """RQ job: scan one stored APK with MobSF and store the raw report."""
+    """RQ job: validate APK and orchestrate MobSF, Androguard, and Quark Engine."""
     settings = get_settings()
     with SessionLocal() as session:
         scan = session.get(Scan, scan_id)
@@ -84,29 +111,14 @@ def run_scan(scan_id: str) -> None:
                 raise FileNotFoundError("The stored APK for this scan is missing")
 
             set_status(ScanStatus.SCANNING)
-            client = build_client(settings)
-            try:
-                file_hash = client.upload_apk(apk_path)
-                client.start_scan(file_hash)
-                report_text = client.fetch_json_report(file_hash)
-            finally:
-                client.close()
-
-            set_status(ScanStatus.PROCESSING_FINDINGS)
-            reports_dir = Path(settings.reports_dir)
-            reports_dir.mkdir(parents=True, exist_ok=True)
-            (reports_dir / f"{scan.id}.json").write_text(report_text, encoding="utf-8")
-
-            metadata = extract_metadata(report_text)
-            scan.application_name = metadata.application_name
-            scan.package_name = metadata.package_name
-            scan.version_name = metadata.version_name
-            scan.version_code = metadata.version_code
-
-            replace_findings(session, scan.id, report_text)
-            scan.updated_at = _utcnow()
-            scan.status = ScanStatus.COMPLETED.value
-            session.commit()
+            scanners = build_scanners(settings)
+            run_three_engine_scan(
+                session,
+                scan,
+                apk_path,
+                scanners,
+                reports_dir=Path(settings.reports_dir),
+            )
         except Exception as exc:
             scan.status = ScanStatus.FAILED.value
             scan.error = f"{type(exc).__name__}: {exc}"[:1000]

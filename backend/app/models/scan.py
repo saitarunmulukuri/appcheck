@@ -8,7 +8,7 @@ from app.models.scan_status import ScanStatus
 
 
 class Scan(Base):
-    """One APK scan record owned by PayShield."""
+    """One APK scan record owned by AppCheck."""
 
     __tablename__ = "scans"
 
@@ -26,5 +26,14 @@ class Scan(Base):
     package_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     version_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     version_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    risk_grade: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    scan_completeness: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="complete",
+        server_default="complete",
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

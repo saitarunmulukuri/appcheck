@@ -2,15 +2,23 @@ plugins {
     id 'com.android.application' version '8.13.0'
 }
 
-def origin = providers.gradleProperty('payshieldOrigin')
-    .orElse('https://payshield-frontend-three.vercel.app').get()
+def origin = providers.gradleProperty('appcheckOrigin')
+    .orElse(providers.environmentVariable('APPCHECK_ORIGIN'))
+    .orElse('http://127.0.0.1:8010').get()
 if (!(origin ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?/ || origin ==~ /http:\/\/127\.0\.0\.1:[0-9]+/)) {
-    throw new GradleException('PayShield requires an HTTPS origin or an explicit loopback development address.')
+    throw new GradleException('AppCheck requires an HTTPS origin or an explicit loopback development address.')
+}
+
+def apiOrigin = providers.gradleProperty('appcheckApiOrigin')
+    .orElse(providers.environmentVariable('APPCHECK_API_ORIGIN'))
+    .orElse('').get()
+if (apiOrigin && !(apiOrigin ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]+)?/ || apiOrigin ==~ /http:\/\/127\.0\.0\.1:[0-9]+/)) {
+    throw new GradleException('AppCheck API origin must be HTTPS or an explicit loopback development address.')
 }
 
 def frontend = rootProject.file('../frontend')
-def bundledUi = layout.buildDirectory.dir('generated/payshield-ui')
-def bundleUi = tasks.register('bundlePayShieldUi', Exec) {
+def bundledUi = layout.buildDirectory.dir('generated/appcheck-ui')
+def bundleUi = tasks.register('bundleAppCheckUi', Exec) {
     workingDir frontend
     environment 'VITE_BUNDLED_ANDROID', '1'
     commandLine(System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm',
@@ -31,9 +39,10 @@ android {
         applicationId 'com.payshield.nativeapp'
         minSdk 30
         targetSdk 35
-        versionCode 4
-        versionName '0.4.0'
-        buildConfigField 'String', 'PAYSHIELD_ORIGIN', '"' + origin + '"'
+        versionCode 7
+        versionName '0.6.1'
+        buildConfigField 'String', 'APPCHECK_ORIGIN', '"' + origin + '"'
+        buildConfigField 'String', 'APPCHECK_API_ORIGIN', '"' + apiOrigin + '"'
     }
 
     buildFeatures {

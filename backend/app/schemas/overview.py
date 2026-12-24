@@ -16,14 +16,6 @@ class AppOverviewResponse(BaseModel):
     severity_counts: dict[str, int]
 
 
-class EvidenceOverviewResponse(BaseModel):
-    """Small, non-sensitive totals for the transaction evidence module."""
-
-    imports: int
-    transactions: int
-    indicators: int
-
-
 class OverviewResponse(BaseModel):
     """Dashboard totals computed from real stored rows."""
 
@@ -35,4 +27,3 @@ class OverviewResponse(BaseModel):
     severity_counts: dict[str, int]
     recent_scans: list[ScanResponse]
     apps: list[AppOverviewResponse]
-    evidence: EvidenceOverviewResponse

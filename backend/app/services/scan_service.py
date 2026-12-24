@@ -51,5 +51,5 @@ def create_scan(
 
 
 def get_scan(session: Session, scan_id: str) -> Scan | None:
-    """Look up a scan by its PayShield identifier."""
+    """Look up a scan by its AppCheck identifier."""
     return session.get(Scan, scan_id)

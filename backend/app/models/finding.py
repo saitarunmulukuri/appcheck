@@ -1,11 +1,13 @@
-from sqlalchemy import ForeignKey, Integer, String, Text
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
 
 
 class Finding(Base):
-    """One evidence-backed finding produced from a real MobSF report."""
+    """One normalised security finding from AppCheck analysis engines."""
 
     __tablename__ = "findings"
 
@@ -27,3 +29,14 @@ class Finding(Base):
     recommendation: Mapped[str | None] = mapped_column(Text, nullable=True)
     verification_status: Mapped[str] = mapped_column(String(32), nullable=False)
     source: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_rule_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    affected_component: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    affected_class: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    affected_method: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    permission_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    references_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    contributing_engines_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_detected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiKeyCard } from './ApiKeyCard'
 
-const STORAGE_KEY = 'payshield-api-key'
+const STORAGE_KEY = 'appcheck-api-key'
 
 function mockApi(options: { status?: number } = {}) {
   const { status = 200 } = options
@@ -46,7 +46,7 @@ describe('ApiKeyCard', () => {
 
     const input = screen.getByLabelText('API key')
     await userEvent.click(input)
-    await userEvent.paste('export PAYSHIELD_API_KEY="env-key"\nMOBSF_API_KEY=other')
+    await userEvent.paste('export APPCHECK_API_KEY="env-key"\nMOBSF_API_KEY=other')
 
     expect(input).toHaveValue('env-key')
     await userEvent.click(screen.getByRole('button', { name: 'Save key' }))
@@ -59,7 +59,7 @@ describe('ApiKeyCard', () => {
     mockApi()
     render(<ApiKeyCard />)
 
-    const file = new File(['PAYSHIELD_API_KEY="file-key"\n'], '.env', { type: 'text/plain' })
+    const file = new File(['APPCHECK_API_KEY="file-key"\n'], '.env', { type: 'text/plain' })
     await userEvent.upload(screen.getByLabelText('Import .env file'), file)
 
     expect(await screen.findByText('Key accepted and saved in this browser.')).toBeInTheDocument()

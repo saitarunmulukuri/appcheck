@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Download,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  Smartphone,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, RefreshCw, Smartphone } from 'lucide-react'
 
 import { hasAndroidPickers, switchAndroidConnection } from '@/lib/android'
 import { ApiKeyCard } from '@/components/ApiKeyCard'
 import { PageHeader } from '@/components/PageHeader'
-import { type HealthStatus, apiEndpoint, getHealthStatus } from '@/lib/api'
+import { type HealthStatus, apiEndpoint, getEngineAvailability, getHealthStatus } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
 import { isInstalledApp } from '@/lib/platform'
 
@@ -90,7 +82,7 @@ const CONNECTION_TEXT: Record<ApiConnectionStatus, string> = {
     'The backend is running but rejected the request. Enter the shared API key above and save it, then check the connection again.',
   unavailable:
     'The API did not answer. Check your connection or that the backend service is running, then try again.',
-  checking: 'Contacting the PayShield API...',
+  checking: 'Contacting the AppCheck API...',
 }
 
 export function SettingsPage({
@@ -100,16 +92,22 @@ export function SettingsPage({
   onKeySaved,
 }: SettingsPageProps) {
   const [health, setHealth] = useState<HealthStatus | null>(null)
+  const [engineStatus, setEngineStatus] = useState<Record<string, string> | null>(null)
   const [healthLoading, setHealthLoading] = useState(true)
   const [healthKey, setHealthKey] = useState(0)
 
   const loadHealth = useCallback(async () => {
     setHealthLoading(true)
     try {
-      const result = await getHealthStatus()
+      const [result, engines] = await Promise.all([
+        getHealthStatus(),
+        getEngineAvailability().catch(() => null),
+      ])
       setHealth(result)
+      setEngineStatus(engines?.engines ?? null)
     } catch {
       setHealth({ live: false, ready: false, checks: {} })
+      setEngineStatus(null)
     } finally {
       setHealthLoading(false)
     }
@@ -166,7 +164,7 @@ export function SettingsPage({
               <p className="card-description">
                 {usb
                   ? 'Connected mode: local API over USB.'
-                  : 'Connected mode: hosted PayShield API.'}{' '}
+                  : 'Connected mode: hosted AppCheck API.'}{' '}
                 Use USB to scan with the local MobSF service.
               </p>
               <button
@@ -255,8 +253,7 @@ export function SettingsPage({
               {health && health.live && !health.ready ? (
                 <p className="mt-3 rounded-md border border-foreground/40 bg-secondary px-3 py-2.5 text-xs leading-relaxed text-foreground">
                   At least one dependency is unavailable. New APK scans need the MobSF scanner and
-                  the Redis queue; statement imports may still work when the backend parses them
-                  inline.
+                  the Redis queue (unless synchronous fallback is enabled).
                 </p>
               ) : null}
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
@@ -279,6 +276,32 @@ export function SettingsPage({
         <div className="space-y-6">
           <section className="card overflow-hidden">
             <div className="border-b border-border px-4 py-4 sm:px-5">
+              <h2 className="card-title">Static analysis engines</h2>
+              <p className="card-description">Independent engines executed during each APK scan.</p>
+            </div>
+            <ul className="divider-list px-4 py-2 text-sm sm:px-5">
+              {(
+                [
+                  ['mobsf', 'MobSF (REST API)'],
+                  ['androguard', 'Androguard (Manifest & DEX)'],
+                  ['quark', 'Quark Engine (Behaviour Rules)'],
+                ] as const
+              ).map(([key, label]) => {
+                const status = engineStatus?.[key] ?? 'unknown'
+                return (
+                  <li key={key} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="text-foreground">{label}</span>
+                    <span className={`badge ${statusBadgeClass(status)}`}>
+                      {statusLabel(status)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+
+          <section className="card overflow-hidden">
+            <div className="border-b border-border px-4 py-4 sm:px-5">
               <h2 className="card-title">Limits and storage</h2>
               <p className="card-description">Public configuration for this deployment.</p>
             </div>
@@ -293,13 +316,9 @@ export function SettingsPage({
                 <dt className="text-muted-foreground">APK uploads</dt>
                 <dd className="text-foreground">Single .apk per scan</dd>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-                <dt className="text-muted-foreground">Statement imports</dt>
-                <dd className="text-foreground">Single .csv up to the same limit</dd>
-              </div>
               <div className="px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">
-                Scans, reports, statements, transactions and custody logs are stored by this
-                deployment. Use only authorised test APKs and synthetic or authorised statements.
+                Uploaded APKs, scan records, normalised findings and raw reports are stored by this
+                deployment. Use only authorised Android APKs.
               </div>
             </dl>
           </section>
@@ -311,15 +330,9 @@ export function SettingsPage({
             </div>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               {installed
-                ? 'You are using the installed PayShield Android application. Installation options are hidden here.'
-                : 'Install the debug Android build on a test device. It opens the same PayShield web interface.'}
+                ? 'You are using the installed AppCheck Android application.'
+                : 'The native Android client (android-native/) bundles this UI and provides native APK and installed-app pickers over HTTPS or USB.'}
             </p>
-            {installed ? null : (
-              <a href="/PayShield-debug.apk" download className="btn btn-secondary btn-sm mt-4">
-                <Download className="h-4 w-4" aria-hidden="true" />
-                Download Android APK
-              </a>
-            )}
           </section>
 
           <section className="card p-5 sm:p-6">
@@ -331,17 +344,13 @@ export function SettingsPage({
                 security guarantee.
               </li>
               <li>
-                Transaction flags are indicators for review, never confirmed fraud. The forensic
-                report is not independently verified as court-admissible evidence.
-              </li>
-              <li>
                 Reputation and tracker-intelligence checks need internet access from the scanner and
                 may be unavailable.
               </li>
               <li>Secrets and tracker findings need manual verification.</li>
               <li>
                 One shared demo API key is stored in this browser, not individual accounts. Anyone
-                with the key can view or delete test data.
+                with the key can view or delete workspace scan data.
               </li>
             </ul>
           </section>

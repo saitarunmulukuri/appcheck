@@ -13,7 +13,7 @@ def empty_severity_counts() -> dict[str, int]:
 
 
 class ScanResponse(BaseModel):
-    """PayShield's public view of a scan; never includes MobSF credentials."""
+    """AppCheck's public view of a scan; never includes MobSF credentials."""
 
     scan_id: str
     sha256: str
@@ -24,6 +24,10 @@ class ScanResponse(BaseModel):
     package_name: str | None
     version_name: str | None
     version_code: int | None
+    risk_score: int | None = None
+    risk_grade: str | None = None
+    risk_level: str | None = None
+    scan_completeness: str = "complete"
     created_at: datetime
     updated_at: datetime
     # Human-readable reason when the scan failed; null otherwise.
@@ -50,6 +54,10 @@ class ScanResponse(BaseModel):
             package_name=scan.package_name,
             version_name=scan.version_name if scan.version_name else "unknown",
             version_code=scan.version_code,
+            risk_score=scan.risk_score,
+            risk_grade=scan.risk_grade,
+            risk_level=scan.risk_level,
+            scan_completeness=scan.scan_completeness or "complete",
             created_at=scan.created_at,
             updated_at=scan.updated_at,
             error=scan.error,
@@ -75,10 +83,18 @@ class TriggeringFinding(BaseModel):
 
 
 class ScanSummaryResponse(BaseModel):
-    """Indicative risk level, severity counts and the findings that triggered it."""
+    """Indicative risk level, deterministic score, grade and engine completeness."""
 
     scan_id: str
     label: str
     risk_level: str
+    score: int | None = None
+    grade: str | None = None
     severity_counts: dict[str, int]
+    severity_distribution: dict[str, int] = Field(default_factory=empty_severity_counts)
+    confidence_distribution: dict[str, int] = Field(default_factory=dict)
+    engine_contributions: dict[str, int] = Field(default_factory=dict)
+    scan_completeness: str = "complete"
+    completed_engines: int = 0
+    total_engines: int = 0
     triggering_findings: list[TriggeringFinding]

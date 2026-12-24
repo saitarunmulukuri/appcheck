@@ -56,7 +56,7 @@ export function ApiKeyCard({ onSaved, compact = false }: ApiKeyCardProps) {
     if (!candidate) {
       setStatus('idle')
       setError(
-        'No API key found. Paste the key itself, or a .env containing PAYSHIELD_API_KEY (VITE_API_KEY is also accepted).',
+        'No API key found. Paste the key itself, or a .env containing APPCHECK_API_KEY (PAYSHIELD_API_KEY or VITE_API_KEY are also accepted).',
       )
       return
     }
@@ -93,7 +93,10 @@ export function ApiKeyCard({ onSaved, compact = false }: ApiKeyCardProps) {
 
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const text = event.clipboardData.getData('text')
-    if (!/[\r\n]/.test(text) && !/PAYSHIELD_API_KEY|VITE_API_KEY|API_KEY/.test(text)) {
+    if (
+      !/[\r\n]/.test(text) &&
+      !/APPCHECK_API_KEY|PAYSHIELD_API_KEY|VITE_API_KEY|API_KEY/.test(text)
+    ) {
       return
     }
     const candidate = extractApiKey(text)
@@ -180,7 +183,7 @@ export function ApiKeyCard({ onSaved, compact = false }: ApiKeyCardProps) {
             )}
           </div>
           <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            Accepts a bare key or a .env with <span className="font-mono">PAYSHIELD_API_KEY</span>{' '}
+            Accepts a bare key or a .env with <span className="font-mono">APPCHECK_API_KEY</span>{' '}
             (or <span className="font-mono">VITE_API_KEY</span>). Quotes, comments, CRLF and an{' '}
             <span className="font-mono">export</span> prefix are handled.
           </p>
@@ -262,7 +265,7 @@ export function ApiKeyCard({ onSaved, compact = false }: ApiKeyCardProps) {
       ) : null}
       <p className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
         This is one shared key for the demo, not individual accounts: anyone with it can see or
-        delete anyone else&apos;s test data. Use synthetic statements and authorised test APKs only.
+        delete anyone else&apos;s scan data. Use authorised Android APKs only.
       </p>
     </section>
   )

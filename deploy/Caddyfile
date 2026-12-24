@@ -1,0 +1,32 @@
+# Production Caddyfile for AppCheck — automatic Let's Encrypt HTTPS.
+# Set APPCHECK_DOMAIN in your server's .env file (e.g. appcheck.yourdomain.com).
+
+{$APPCHECK_DOMAIN} {
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	request_body {
+		max_size 310MB
+	}
+
+	@api path /api/v1/* /health/live /health/ready
+	handle @api {
+		reverse_proxy backend:8000 {
+			transport http {
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+
+	handle {
+		respond "AppCheck API" 200
+	}
+}

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Start the local PayShield stack on this Windows host.
+  Start the local AppCheck stack on this Windows host.
 
 .DESCRIPTION
   Starts whichever of these is not already listening:
@@ -53,11 +53,17 @@ function Wait-Port([int]$port, [int]$seconds = 45) {
   throw "The service on port $port did not start in time."
 }
 
-$apiKey = Get-EnvValue 'PAYSHIELD_API_KEY'
+$apiKey = Get-EnvValue 'APPCHECK_API_KEY'
+if (-not $apiKey) {
+  $apiKey = Get-EnvValue 'PAYSHIELD_API_KEY'
+}
 $mobsfKey = Get-EnvValue 'MOBSF_API_KEY'
 $mobsfPy = Join-Path $cache 'mobsf\python312\python.exe'
 $mobsfSrc = Join-Path $cache 'mobsf\Mobile-Security-Framework-MobSF-4.7.1'
-$venvPy = Join-Path $cache 'venv\Scripts\python.exe'
+$venvPy = Join-Path $root '.venv\Scripts\python.exe'
+if (-not (Test-Path $venvPy)) {
+  $venvPy = Join-Path $cache 'venv\Scripts\python.exe'
+}
 
 if (-not $NoMobsf -and -not (Test-Port 8008)) {
   if ((Test-Path $mobsfPy) -and (Test-Path $mobsfSrc)) {
@@ -77,12 +83,22 @@ if (-not $NoMobsf -and -not (Test-Port 8008)) {
 }
 
 if (-not (Test-Port 8010)) {
-  $env:DATABASE_URL = 'sqlite:///' + ((Join-Path $live 'db\payshield.db') -replace '\\', '/')
-  $env:PAYSHIELD_API_KEY = $apiKey
+  $env:DATABASE_URL = 'sqlite:///' + ((Join-Path $live 'db\appcheck.db') -replace '\\', '/')
+  $env:APPCHECK_API_KEY = $apiKey
   $env:SYNC_FALLBACK = 'true'
   $env:UPLOAD_DIR = (Join-Path $live 'uploads')
   $env:REPORTS_DIR = (Join-Path $live 'reports')
-  $env:EVIDENCE_DIR = (Join-Path $live 'evidence')
+  $dbDirectory = Join-Path $live 'db'
+  New-Item -ItemType Directory -Force -Path $dbDirectory | Out-Null
+  if (-not (Test-Path (Join-Path $dbDirectory 'appcheck.db'))) {
+    Push-Location (Join-Path $root 'backend')
+    try {
+      & $venvPy -m alembic upgrade head
+      if ($LASTEXITCODE -ne 0) { throw 'Could not initialise the local database.' }
+    } finally {
+      Pop-Location
+    }
+  }
   $env:MOBSF_BASE_URL = 'http://127.0.0.1:8008'
   $env:MOBSF_API_KEY = $mobsfKey
   $env:CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
@@ -97,7 +113,7 @@ if (-not (Test-Port 8010)) {
 }
 
 if (-not $NoFrontend -and -not (Test-Port 5173)) {
-  $env:PAYSHIELD_API_PROXY = 'http://127.0.0.1:8010'
+  $env:APPCHECK_API_PROXY = 'http://127.0.0.1:8010'
   Start-Process -FilePath 'npm.cmd' `
     -ArgumentList 'run', 'dev' `
     -WorkingDirectory (Join-Path $root 'frontend') `
@@ -109,7 +125,7 @@ if (-not $NoFrontend -and -not (Test-Port 5173)) {
 }
 
 Write-Host ''
-Write-Host 'PayShield local stack'
+Write-Host 'AppCheck local stack'
 Write-Host '  Web UI: http://127.0.0.1:5173'
 Write-Host '  API:    http://127.0.0.1:8010  (docs at /docs)'
 Write-Host '  MobSF:  http://127.0.0.1:8008  (local only, never exposed)'

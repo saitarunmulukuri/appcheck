@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowRight,
+  CheckCircle2,
   FileSearch2,
   Plus,
   RefreshCw,
-  ReceiptText,
   ShieldAlert,
   Smartphone,
   UploadCloud,
@@ -30,12 +30,13 @@ function totalFindings(counts: Record<string, number> | undefined): number {
 }
 
 function scanFindingSummary(scan: Scan): string {
-  if (scan.status === 'Completed') {
+  if (scan.status === 'Completed' || scan.status === 'Partial') {
     const counts = scan.severity_counts ?? {}
     const parts = SEVERITIES.filter((level) => (counts[level] ?? 0) > 0).map(
       (level) => `${counts[level]} ${level}`,
     )
-    return parts.length > 0 ? parts.join(' · ') : 'No findings recorded'
+    const base = parts.length > 0 ? parts.join(' · ') : 'No findings recorded'
+    return scan.status === 'Partial' ? `${base} (Partial)` : base
   }
   if (scan.status === 'Failed') {
     return 'Scan failed'
@@ -93,7 +94,7 @@ export function OverviewPage() {
     <div>
       <PageHeader
         title="Overview"
-        description="Indicators from static APK analysis and transaction-evidence imports in this workspace."
+        description="Static Android APK analysis results and security indicators in this workspace."
         actions={
           <>
             <button
@@ -117,7 +118,7 @@ export function OverviewPage() {
       />
 
       <div className="mb-6 -mt-2 flex items-center gap-2 border border-border bg-secondary/40 px-3 py-2">
-        <TerminalLine text="payshield status --workspace" />
+        <TerminalLine text="appcheck status --workspace" />
       </div>
 
       {loading && !data ? <LoadingState label="Loading overview..." /> : null}
@@ -135,11 +136,19 @@ export function OverviewPage() {
               hint={
                 data.scans_total === 0
                   ? 'No APK scans yet'
-                  : `${data.scans_completed} completed${
-                      data.scans_active > 0 ? ` · ${data.scans_active} in progress` : ''
-                    }${data.scans_failed > 0 ? ` · ${data.scans_failed} failed` : ''}`
+                  : `${data.scans_active} active · ${data.scans_failed} failed`
               }
               icon={<FileSearch2 className="h-4 w-4" aria-hidden="true" />}
+            />
+            <StatCard
+              label="Completed"
+              value={data.scans_completed}
+              hint={
+                data.scans_total === 0
+                  ? 'Waiting for first scan'
+                  : `${Math.round((data.scans_completed / data.scans_total) * 100)}% of uploads`
+              }
+              icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
             />
             <StatCard
               label="Apps"
@@ -157,32 +166,25 @@ export function OverviewPage() {
               }
               icon={<ShieldAlert className="h-4 w-4" aria-hidden="true" />}
             />
-            <StatCard
-              label="Transactions"
-              value={data.evidence.transactions}
-              hint={`${data.evidence.imports} ${pluralize(data.evidence.imports, 'statement')} · ${data.evidence.indicators} ${pluralize(data.evidence.indicators, 'indicator')}`}
-              icon={<ReceiptText className="h-4 w-4" aria-hidden="true" />}
-            />
           </div>
 
-          {data.scans_total === 0 && data.evidence.imports === 0 ? (
+          {data.scans_total === 0 ? (
             <section className="card p-6 sm:p-8">
               <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                Start with an APK or a statement
+                Start with an Android APK
               </h2>
               <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                Upload an authorised Android test build (DIVA, InsecureBankv2 or OVAA) for a static
-                scan, or import a CSV transaction statement to review indicators for fraud-review
-                triage. Everything shown here is computed from real stored results.
+                Upload an authorised Android application (.apk) for static security analysis.
+                Findings, severity counts, and MASVS indicators shown here are computed from real
+                stored scan results.
               </p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <a href="#/upload" className="btn btn-primary">
                   <UploadCloud className="h-4 w-4" aria-hidden="true" />
                   Upload an APK
                 </a>
-                <a href="#/evidence" className="btn btn-secondary">
-                  <ReceiptText className="h-4 w-4" aria-hidden="true" />
-                  Import a statement
+                <a href="#/scans" className="btn btn-secondary">
+                  View scan history
                 </a>
               </div>
             </section>
@@ -345,45 +347,6 @@ export function OverviewPage() {
                       ))}
                     </ul>
                   )}
-                </section>
-
-                <section className="card overflow-hidden">
-                  <div className="border-b border-border px-4 py-4 sm:px-5">
-                    <h2 className="card-title">Transaction evidence</h2>
-                    <p className="card-description">Totals from imported CSV statements.</p>
-                  </div>
-                  <dl className="grid grid-cols-3 divide-x divide-border px-2 py-4 sm:px-4">
-                    <div className="px-2 text-center">
-                      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                        Imports
-                      </dt>
-                      <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-                        {data.evidence.imports}
-                      </dd>
-                    </div>
-                    <div className="px-2 text-center">
-                      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                        Transactions
-                      </dt>
-                      <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-                        {data.evidence.transactions}
-                      </dd>
-                    </div>
-                    <div className="px-2 text-center">
-                      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                        Indicators
-                      </dt>
-                      <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-                        {data.evidence.indicators}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="border-t border-border px-4 py-3 sm:px-5">
-                    <a href="#/evidence" className="link text-[13px]">
-                      Open transaction evidence
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  </div>
                 </section>
               </div>
             </div>

@@ -17,7 +17,7 @@ def require_api_key(
     An empty configured key means auth is disabled, which is only allowed
     outside production (the settings validator enforces the production case).
     """
-    expected = settings.payshield_api_key.get_secret_value()
+    expected = settings.appcheck_api_key.get_secret_value()
     if not expected:
         return
     if x_api_key is None or not compare_digest(x_api_key, expected):

@@ -65,7 +65,7 @@ def test_overview_is_empty_on_fresh_database(client: TestClient) -> None:
         "Low": 0,
         "Info": 0,
     }
-    assert body["evidence"] == {"imports": 0, "transactions": 0, "indicators": 0}
+    assert "evidence" not in body
 
 
 def test_overview_uses_latest_completed_scan_per_app(

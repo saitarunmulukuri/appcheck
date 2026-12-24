@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Plan } from '@/components/Plan'
+import { Assistant } from '@/components/Assistant'
 import type { KeyboardEvent, ReactNode } from 'react'
 import {
   AlertTriangle,
@@ -11,6 +13,9 @@ import {
 } from 'lucide-react'
 
 import { FindingsTable } from '@/components/FindingsTable'
+import { EngineStatusGrid } from '@/components/EngineStatusGrid'
+import { FindingRelationshipGraph } from '@/components/FindingRelationshipGraph'
+import { PermissionsPanel } from '@/components/PermissionsPanel'
 import { CopyButton } from '@/components/CopyButton'
 import { PageHeader } from '@/components/PageHeader'
 import { ProgressCard } from '@/components/ProgressCard'
@@ -23,13 +28,20 @@ import {
   errorMessage,
   getAllFindings,
   getAssessment,
+  getFindingGraph,
   getScan,
+  getScanEngines,
+  getScanPermissions,
   getSummary,
+  isAnalyzableStatus,
   isTerminal,
   listScans,
   type Finding,
-  type PaymentAssessment,
+  type FindingGraphResponse,
   type Scan,
+  type ScanEngine,
+  type ScanPermissionsResponse,
+  type SecurityAssessment,
   type Summary,
 } from '@/lib/api'
 import { diffFindings } from '@/lib/diff'
@@ -79,7 +91,10 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   const [scan, setScan] = useState<Scan | null>(null)
   const [summary, setSummary] = useState<Summary | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
-  const [assessment, setAssessment] = useState<PaymentAssessment | null>(null)
+  const [engines, setEngines] = useState<ScanEngine[]>([])
+  const [permissionsData, setPermissionsData] = useState<ScanPermissionsResponse | null>(null)
+  const [graph, setGraph] = useState<FindingGraphResponse | null>(null)
+  const [assessment, setAssessment] = useState<SecurityAssessment | null>(null)
   const [previousFindings, setPreviousFindings] = useState<Finding[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [resultsLoading, setResultsLoading] = useState(false)
@@ -88,6 +103,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<DetailTab>(tabFromUrl)
   const [severity, setSeverity] = useState('')
+  const [engineFilter, setEngineFilter] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -97,7 +113,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   }
 
   useEffect(() => {
-    if (tab !== 'assessment' || scan?.status !== 'Completed' || assessment) return
+    if (tab !== 'assessment' || !scan || !isAnalyzableStatus(scan.status) || assessment) return
     let cancelled = false
     setAssessmentLoading(true)
     void getAssessment(scanId)
@@ -111,10 +127,10 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     return () => {
       cancelled = true
     }
-  }, [tab, scan?.status, assessment, scanId, reloadKey])
+  }, [tab, scan, assessment, scanId, reloadKey])
 
   useEffect(() => {
-    if (!scan || scan.status !== 'Completed' || resultsLoading || !summary) return
+    if (!scan || !isAnalyzableStatus(scan.status) || resultsLoading || !summary) return
     let cancelled = false
     const current = scan
     async function loadPrevious() {
@@ -125,7 +141,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
           .filter(
             (candidate) =>
               candidate.scan_id !== current.scan_id &&
-              candidate.status === 'Completed' &&
+              isAnalyzableStatus(candidate.status) &&
               appKeyOf(candidate) === key &&
               new Date(candidate.created_at).getTime() < new Date(current.created_at).getTime(),
           )
@@ -154,11 +170,15 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     setScan(null)
     setSummary(null)
     setFindings([])
+    setEngines([])
+    setPermissionsData(null)
+    setGraph(null)
     setAssessment(null)
     setAssessmentLoading(false)
     setPreviousFindings(null)
     setResultsLoading(false)
     setSeverity('')
+    setEngineFilter('')
     void getScan(scanId)
       .then((current) => {
         if (!cancelled) setScan(current)
@@ -196,14 +216,23 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   }, [scan, scanId])
 
   useEffect(() => {
-    if (scan?.status !== 'Completed') return
+    if (!scan || !isAnalyzableStatus(scan.status)) return
     let cancelled = false
     setResultsLoading(true)
-    void Promise.all([getSummary(scanId), getAllFindings(scanId)])
-      .then(([risk, page]) => {
+    void Promise.all([
+      getSummary(scanId),
+      getAllFindings(scanId),
+      getScanEngines(scanId).catch(() => null),
+      getScanPermissions(scanId).catch(() => null),
+      getFindingGraph(scanId).catch(() => null),
+    ])
+      .then(([risk, page, engRes, permRes, graphRes]) => {
         if (cancelled) return
         setSummary(risk)
         setFindings(page.items)
+        setEngines(engRes?.engines ?? [])
+        setPermissionsData(permRes)
+        setGraph(graphRes)
       })
       .catch((err) => {
         if (!cancelled) setError(errorMessage(err, 'Could not load the scan results.'))
@@ -214,7 +243,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     return () => {
       cancelled = true
     }
-  }, [scan?.status, scanId, reloadKey])
+  }, [scan, scanId, reloadKey])
 
   const counts = useMemo(() => {
     const source = summary?.severity_counts ?? scan?.severity_counts ?? {}
@@ -225,8 +254,19 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
   }, [summary, scan])
 
   const visibleFindings = useMemo(
-    () => (severity ? findings.filter((finding) => finding.severity === severity) : findings),
-    [findings, severity],
+    () =>
+      findings.filter((finding) => {
+        if (severity && finding.severity !== severity) return false
+        if (engineFilter) {
+          const itemEngines =
+            finding.contributing_engines && finding.contributing_engines.length > 0
+              ? finding.contributing_engines
+              : [finding.source]
+          if (!itemEngines.includes(engineFilter)) return false
+        }
+        return true
+      }),
+    [findings, severity, engineFilter],
   )
 
   const diff = useMemo(() => diffFindings(findings, previousFindings), [findings, previousFindings])
@@ -250,7 +290,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
     }
   }
 
-  const isCompleted = scan?.status === 'Completed'
+  const isCompleted = scan ? isAnalyzableStatus(scan.status) : false
   const triggeredRules = assessment
     ? assessment.rules.filter((rule) => rule.status === 'triggered').length
     : 0
@@ -422,11 +462,44 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
             <>
               {resultsLoading && !summary ? <LoadingState label="Loading results..." /> : null}
 
+              {scan?.status === 'Partial' || summary?.scan_completeness === 'partial' ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-md border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-foreground"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-500"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="font-semibold">
+                      Partial multi-engine scan (
+                      {summary?.completed_engines ??
+                        engines.filter((e) => e.status === 'COMPLETED').length}{' '}
+                      of {summary?.total_engines ?? engines.length} engines completed)
+                    </p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      One or more analysis engines failed or were unavailable. Findings from the
+                      completed engines are shown below; missing engines must not be interpreted as
+                      safe coverage.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
               {summary ? (
                 <section className="card p-4 sm:p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
+                        {summary.grade ? (
+                          <span className="badge border-primary bg-primary px-2.5 py-1 font-mono text-[13px] font-bold text-primary-foreground">
+                            Grade {summary.grade}
+                            {summary.score !== null && summary.score !== undefined
+                              ? ` · ${summary.score}/100`
+                              : ''}
+                          </span>
+                        ) : null}
                         <span
                           className={`badge px-2.5 py-1 text-[13px] font-semibold ${
                             riskStyles[summary.risk_level] ??
@@ -435,13 +508,30 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                         >
                           {summary.risk_level} risk
                         </span>
-                        <span className="text-xs text-muted-foreground">indicative risk level</span>
+                        <span className="text-xs text-muted-foreground">
+                          {summary.scan_completeness === 'partial'
+                            ? 'Partial engine score'
+                            : 'Indicative risk score'}
+                        </span>
                       </div>
                       <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
-                        Rule: High if any Critical finding or 3+ High; Medium if any High or 5+
-                        Medium; Low otherwise. A Low label means no high-severity indicators were
-                        reported — it does not prove the app is secure.
+                        Deterministic scoring deducts weighted security findings (Critical 10, High
+                        7, Medium 4, Low 2, scaled by confidence). Permission declarations never
+                        reduce the score. A high score does not prove the app is safe.
                       </p>
+                      {summary.engine_contributions &&
+                      Object.keys(summary.engine_contributions).length > 0 ? (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                          {Object.entries(summary.engine_contributions).map(([eng, count]) => (
+                            <span
+                              key={eng}
+                              className="rounded border border-border bg-secondary/40 px-2 py-0.5 font-mono text-foreground"
+                            >
+                              {eng}: {count} finding{count === 1 ? '' : 's'}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="grid w-full grid-cols-5 gap-1.5 sm:gap-2 lg:w-auto lg:min-w-[350px]">
                       {SEVERITIES.map((level) => (
@@ -471,8 +561,15 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                 </section>
               ) : null}
 
+              <EngineStatusGrid
+                engines={engines}
+                scanCompleteness={summary?.scan_completeness ?? scan?.scan_completeness}
+              />
+
               {summary ? (
                 <>
+                  <Plan findings={findings} />
+                  <Assistant scanId={scanId} />
                   <div
                     role="tablist"
                     aria-label="Scan result sections"
@@ -520,7 +617,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                           </div>
                         </section>
                       ) : (
-                        <div className="space-y-3">
+                        <div className="space-y-6">
                           {previousFindings !== null ? (
                             <p className="text-xs text-muted-foreground">
                               Compared with the previous completed scan of this app: Diff shows New,
@@ -534,6 +631,8 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                               findings={visibleFindings}
                               severity={severity}
                               onSeverityChange={setSeverity}
+                              engine={engineFilter}
+                              onEngineChange={setEngineFilter}
                               diff={diff}
                             />
                           </div>
@@ -543,6 +642,8 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                               counts={counts}
                               severity={severity}
                               onSeverityChange={setSeverity}
+                              engine={engineFilter}
+                              onEngineChange={setEngineFilter}
                               onExport={() => navigate(`/scans/${scan.scan_id}/report`)}
                               exportDisabled={false}
                               diff={diff}
@@ -550,6 +651,14 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                           </div>
                         </div>
                       )}
+
+                      <div className="mt-6 space-y-6">
+                        <FindingRelationshipGraph graph={graph} loading={resultsLoading} />
+                        <PermissionsPanel
+                          permissions={permissionsData?.items ?? []}
+                          note={permissionsData?.note}
+                        />
+                      </div>
                     </div>
                   ) : null}
 
@@ -565,7 +674,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                           <section className="card overflow-hidden">
                             <div className="flex flex-col gap-2 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                               <div>
-                                <h2 className="card-title">Payment-rule assessment</h2>
+                                <h2 className="card-title">Security-rule assessment</h2>
                                 <p className="card-description">
                                   {triggeredRules} triggered · {notObservedRules} not observed ·{' '}
                                   {manualRules} manual review. “Not observed” means no matching

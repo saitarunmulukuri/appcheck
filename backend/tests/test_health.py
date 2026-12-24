@@ -9,7 +9,7 @@ def test_live_health(client: TestClient) -> None:
     response = client.get("/health/live")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "service": "payshield-api"}
+    assert response.json() == {"status": "ok", "service": "appcheck-api"}
 
 
 def test_ready_returns_200_when_all_dependencies_are_up(

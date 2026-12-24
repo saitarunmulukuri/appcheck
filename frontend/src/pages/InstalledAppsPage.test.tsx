@@ -49,7 +49,7 @@ function installChannel(): Channel {
       })
     }),
   }
-  ;(window as Window & { PayShieldAndroid?: Channel }).PayShieldAndroid = channel
+  ;(window as Window & { AppCheckAndroid?: Channel }).AppCheckAndroid = channel
   return channel
 }
 
@@ -88,13 +88,13 @@ function mockFetch() {
 describe('InstalledAppsPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    delete (window as Window & { PayShieldAndroid?: Channel }).PayShieldAndroid
+    delete (window as Window & { AppCheckAndroid?: Channel }).AppCheckAndroid
   })
 
   it('explains that it needs the Android app in a browser', () => {
     render(<InstalledAppsPage />)
 
-    expect(screen.getByText(/needs the PayShield Android app/)).toBeInTheDocument()
+    expect(screen.getByText(/requires the AppCheck Android app/)).toBeInTheDocument()
   })
 
   it('lists, searches and scans a selected installed app', async () => {

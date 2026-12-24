@@ -34,8 +34,8 @@ try {
   if (!existing) {
     throw new Error('localStorage is unavailable')
   }
-  existing.setItem('__payshield_test_probe__', '1')
-  existing.removeItem('__payshield_test_probe__')
+  existing.setItem('__appcheck_test_probe__', '1')
+  existing.removeItem('__appcheck_test_probe__')
 } catch {
   const memory = createMemoryStorage()
   Object.defineProperty(window, 'localStorage', {
@@ -74,3 +74,52 @@ if (!window.matchMedia) {
 afterEach(() => {
   cleanup()
 })
+
+if (typeof window !== 'undefined' && !window.ResizeObserver) {
+  window.ResizeObserver = class ResizeObserver {
+    private callback: ResizeObserverCallback
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+    }
+    observe(target: Element) {
+      this.callback(
+        [
+          {
+            target,
+            contentRect: {
+              width: 800,
+              height: 400,
+              top: 0,
+              left: 0,
+              bottom: 400,
+              right: 800,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            } as DOMRectReadOnly,
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          },
+        ],
+        this,
+      )
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
+if (typeof window !== 'undefined') {
+  Object.defineProperties(window.HTMLElement.prototype, {
+    offsetHeight: { configurable: true, get: () => 400 },
+    offsetWidth: { configurable: true, get: () => 800 },
+  })
+}
+
+if (typeof window !== 'undefined' && !window.DOMMatrixReadOnly) {
+  window.DOMMatrixReadOnly = class DOMMatrixReadOnly {
+    m22 = 1
+    constructor() {}
+  } as unknown as typeof DOMMatrixReadOnly
+}

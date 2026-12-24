@@ -93,6 +93,8 @@ export function parseEnv(text: string): ParsedEnv {
 
 /** Variable names checked, in priority order, when a .env is pasted. */
 export const API_KEY_NAMES = [
+  'APPCHECK_API_KEY',
+  'VITE_APPCHECK_API_KEY',
   'PAYSHIELD_API_KEY',
   'VITE_PAYSHIELD_API_KEY',
   'VITE_API_KEY',

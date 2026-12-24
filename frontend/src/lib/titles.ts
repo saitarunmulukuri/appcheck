@@ -1,15 +1,14 @@
 import type { Route } from './router'
 
-export const APP_TITLE = 'PayShield'
+export const APP_TITLE = 'AppCheck'
 
 const STATIC_TITLES: Record<string, string> = {
+  '/inspect': 'Device scan',
   '/': 'Overview',
   '/upload': 'Upload APK',
   '/scans': 'Scan history',
   '/apps': 'Apps',
   '/installed-apps': 'Installed apps',
-  '/evidence': 'Transaction evidence',
-  '/rules': 'Fraud rules',
   '/settings': 'Settings',
 }
 
@@ -25,15 +24,6 @@ export function pageTitle(route: Route): string {
   }
   if (first === 'scans' && second) {
     return 'Scan details'
-  }
-  if (first === 'evidence' && second && third === 'report') {
-    return 'Forensic report'
-  }
-  if (first === 'evidence' && second) {
-    return 'Statement import'
-  }
-  if (first === 'transactions' && second) {
-    return 'Transaction details'
   }
   return 'Page not found'
 }

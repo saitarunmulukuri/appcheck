@@ -1,11 +1,10 @@
-# Render Blueprint for PayShield.
+# Render Blueprint for AppCheck.
 # Deploy with: Render Dashboard -> New -> Blueprint, or `render blueprint launch`.
-# MobSF is NOT deployed here: APK scanning stays on the local stack.
-# No background worker: the free plan does not offer worker services, so the
-# web service runs with SYNC_FALLBACK=true and parses evidence inline.
+# MobSF is NOT deployed here (exceeds free-tier 512 MB RAM): APK scanning stays on
+# the local Docker Compose or native Windows stack unless a paid scanner host is configured.
 services:
   - type: web
-    name: payshield-api
+    name: appcheck-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
@@ -17,14 +16,14 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: payshield-db
+          name: appcheck-db
           property: connectionString
       - key: REDIS_URL
         fromService:
           type: keyvalue
-          name: payshield-kv
+          name: appcheck-kv
           property: connectionString
-      - key: PAYSHIELD_API_KEY
+      - key: APPCHECK_API_KEY
         sync: false
       - key: MOBSF_BASE_URL
         value: http://127.0.0.1:9
@@ -35,21 +34,19 @@ services:
       - key: SYNC_FALLBACK
         value: "true"
       - key: UPLOAD_DIR
-        value: /tmp/payshield/uploads
+        value: /tmp/appcheck/uploads
       - key: REPORTS_DIR
-        value: /tmp/payshield/reports
-      - key: EVIDENCE_DIR
-        value: /tmp/payshield/uploads/evidence
+        value: /tmp/appcheck/reports
 
   - type: keyvalue
-    name: payshield-kv
+    name: appcheck-kv
     plan: free
     region: singapore
     ipAllowList: []
 
 databases:
-  - name: payshield-db
+  - name: appcheck-db
     plan: free
     region: singapore
-    databaseName: payshield
-    user: payshield
+    databaseName: appcheck
+    user: appcheck

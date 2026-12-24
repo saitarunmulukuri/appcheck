@@ -1,0 +1,606 @@
+import { useEffect, useState } from 'react'
+import {
+  ShieldCheck,
+  Search,
+  ChevronRight,
+  ArrowLeft,
+  RefreshCw,
+  FileBox,
+  History,
+  LayoutGrid,
+  Camera,
+  Images,
+  PhoneCall,
+  Users,
+  Mic,
+  MapPin,
+  MessageSquare,
+  Folder,
+  Music,
+  Calendar,
+  Activity,
+  Radio,
+  Smartphone,
+  Bell,
+  LockKeyhole,
+  Printer,
+  Trash2,
+  ArrowUpRight,
+  ScanLine,
+  X,
+} from 'lucide-react'
+import {
+  inspect,
+  listInstalledApps,
+  readPermissions,
+  openPrivacy,
+  openPrintDialog,
+  type Review,
+  type Snapshot,
+  type InstalledApp,
+} from './lib/android'
+import { navigate, useRoute } from './lib/router'
+import './phone.css'
+import { EngineCoverage } from './Concerns'
+
+type RecordItem = (Review | Snapshot) & { scanId?: string }
+const key = 'appcheck.device.v1'
+function saved(): RecordItem[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(data) ? data : []
+  } catch {
+    return []
+  }
+}
+const areas = [
+  [
+    'Photos & videos',
+    Images,
+    'READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED',
+    'Android can limit access to selected items. A photo picker can share files without a library permission.',
+  ],
+  [
+    'Call logs',
+    PhoneCall,
+    'READ_CALL_LOG WRITE_CALL_LOG',
+    'Read or change call history. This does not include call audio.',
+  ],
+  ['Contacts', Users, 'READ_CONTACTS WRITE_CONTACTS', 'Read or change your address book.'],
+  ['Camera', Camera, 'CAMERA', 'Use the camera to take pictures or record video.'],
+  ['Microphone', Mic, 'RECORD_AUDIO', 'Record sound from your microphone.'],
+  [
+    'Location',
+    MapPin,
+    'ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION ACCESS_BACKGROUND_LOCATION',
+    'Coarse means approximate. Fine means precise. Background location can apply when the app is closed.',
+  ],
+  [
+    'SMS',
+    MessageSquare,
+    'READ_SMS SEND_SMS RECEIVE_SMS RECEIVE_MMS RECEIVE_WAP_PUSH',
+    'Read, send or receive messages depending on each grant.',
+  ],
+  [
+    'Files & storage',
+    Folder,
+    'READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE MANAGE_EXTERNAL_STORAGE',
+    'Older grants may include shared media. Check All files access in Android settings for special access.',
+  ],
+  ['Music & audio', Music, 'READ_MEDIA_AUDIO', 'Read audio files saved by other apps.'],
+  [
+    'Phone',
+    Smartphone,
+    'READ_PHONE_STATE READ_PHONE_NUMBERS CALL_PHONE ANSWER_PHONE_CALLS ADD_VOICEMAIL USE_SIP',
+    'Read phone details or handle calls depending on the grant.',
+  ],
+  ['Calendar', Calendar, 'READ_CALENDAR WRITE_CALENDAR', 'View or modify calendar events.'],
+  [
+    'Nearby devices',
+    Radio,
+    'BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES UWB_RANGING',
+    'Discover or connect to nearby devices.',
+  ],
+  [
+    'Fitness & sensors',
+    Activity,
+    'BODY_SENSORS BODY_SENSORS_BACKGROUND ACTIVITY_RECOGNITION',
+    'Recognize movement or read supported body sensors.',
+  ],
+  [
+    'Notifications',
+    Bell,
+    'POST_NOTIFICATIONS',
+    'Show notifications. Reading notifications requires separate special access.',
+  ],
+] as const
+function stamp(d: RecordItem) {
+  return new Date(d.time).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+function icon(a: InstalledApp) {
+  return <img loading="lazy" width="42" height="42" alt="" src={a.icon} />
+}
+function status(d: RecordItem, keys: string) {
+  if (keys.startsWith('READ_MEDIA_') && (d.mode !== 'installed' || d.sdk < 33 || d.target < 33)) {
+    keys += ' READ_EXTERNAL_STORAGE'
+  }
+  const names = keys.split(' ').filter((k) => d.permissions.includes(k))
+  const grants = names.filter((k) => d.mode === 'installed' && d.access[k])
+  const state = !names.length
+    ? 'No request'
+    : d.mode !== 'installed'
+      ? 'Requested'
+      : grants.length === 1 && grants.includes('READ_MEDIA_VISUAL_USER_SELECTED')
+        ? 'Selected only'
+        : grants.includes('READ_EXTERNAL_STORAGE') && keys.startsWith('READ_MEDIA_')
+          ? 'Storage grant'
+          : grants.length
+            ? grants.length < names.length
+              ? 'Partial'
+              : 'Granted'
+            : names.includes('MANAGE_EXTERNAL_STORAGE')
+              ? 'Check settings'
+              : 'No grant'
+  return { names, grants, state }
+}
+function Result({
+  d,
+  prior,
+  refresh,
+  onScanLinked,
+  busy,
+}: {
+  d: RecordItem
+  prior?: RecordItem
+  refresh: () => void
+  onScanLinked: (scanId: string) => void
+  busy: boolean
+}) {
+  const installed = d.mode === 'installed'
+  const rows = areas
+    .map(([label, Icon, keys, tip]) => ({ label, Icon, tip, ...status(d, keys) }))
+    .sort(
+      (a, b) =>
+        Number(!!b.grants.length) - Number(!!a.grants.length) ||
+        Number(!!b.names.length) - Number(!!a.names.length),
+    )
+  return (
+    <>
+      <section className="night">
+        <small>
+          {installed ? 'INSTALLED APP' : d.mode.toUpperCase() + ' APK SCAN'} · {stamp(d)}
+        </small>
+        <h1>{d.name}</h1>
+        <p>
+          {d.pkg} · {d.version || d.code}
+        </p>
+      </section>
+      <EngineCoverage
+        pkg={installed ? d.pkg : undefined}
+        initialScanId={d.scanId}
+        onScanLinked={onScanLinked}
+      />
+      {installed ? (
+        <>
+          <p>
+            Permission grants show what Android allows, not whether the app used it. To check recent
+            use, open Privacy and look for Privacy dashboard where available.
+          </p>
+          <div className="pair">
+            <button onClick={() => openPrivacy(d.pkg)}>
+              App settings <ArrowUpRight />
+            </button>
+            <button onClick={() => openPrivacy()}>
+              Privacy <ArrowUpRight />
+            </button>
+          </div>
+          <button className="solid" disabled={busy} onClick={refresh}>
+            <RefreshCw /> {busy ? 'Checking…' : 'Check again'}
+          </button>
+        </>
+      ) : (
+        <p>
+          APK files show permission requests only. Select the installed app to check its grants.
+        </p>
+      )}
+      {prior && (
+        <section className="paper changes">
+          <strong>Since {stamp(prior)}</strong>
+          {installed && prior.mode === 'installed' ? (
+            <>
+              <p>
+                New grants ·{' '}
+                {d.permissions.filter((k) => d.access[k] && !prior.access[k]).join(', ') || 'None'}
+              </p>
+              <p>
+                Grants removed ·{' '}
+                {prior.permissions.filter((k) => prior.access[k] && !d.access[k]).join(', ') ||
+                  'None'}
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                Added ·{' '}
+                {d.permissions.filter((k) => !prior.permissions.includes(k)).join(', ') || 'None'}
+              </p>
+              <p>
+                Removed ·{' '}
+                {prior.permissions.filter((k) => !d.permissions.includes(k)).join(', ') || 'None'}
+              </p>
+              {prior.signers?.length && d.signers?.length ? (
+                <p>
+                  Signer set{' '}
+                  {JSON.stringify([...prior.signers].sort()) ===
+                  JSON.stringify([...d.signers].sort())
+                    ? 'unchanged'
+                    : 'changed'}
+                </p>
+              ) : null}
+            </>
+          )}
+        </section>
+      )}
+      <h2>Permission details</h2>
+      <p>
+        Tap an area for the exact permissions. File pickers and special access can work without a
+        listed grant.
+      </p>
+      <section className="paper">
+        {rows.map(({ label, Icon, state, grants, names, tip }) => (
+          <details key={label}>
+            <summary>
+              <Icon />
+              <strong>{label}</strong>
+              <em className={grants.length ? 'yes' : names.length ? 'maybe' : ''}>{state}</em>
+              <ChevronRight />
+            </summary>
+            <div>
+              <p>{tip}</p>
+              {names.map((n) => (
+                <code key={n}>
+                  {n} ·{' '}
+                  {installed
+                    ? n === 'MANAGE_EXTERNAL_STORAGE'
+                      ? 'Check special access'
+                      : grants.includes(n)
+                        ? 'Granted'
+                        : 'No grant reported'
+                    : 'Requested'}
+                </code>
+              ))}
+              {!names.length && <p>No matching permission reported by Android.</p>}
+            </div>
+          </details>
+        ))}
+      </section>
+      <section className="paper">
+        <details>
+          <summary>
+            <FileBox />
+            <strong>Package details</strong>
+            <ChevronRight />
+          </summary>
+          <div>
+            <p>
+              Version {d.version} ({d.code}) · SDK {d.min} to target {d.target}
+            </p>
+            <p>{new Date(d.time).toLocaleString()}</p>
+            {!installed && (
+              <>
+                <code>File SHA-256 · {d.hash}</code>
+                {d.components && (
+                  <p>
+                    {Object.entries(d.components)
+                      .map(([k, v]) => k + ' ' + v)
+                      .join(' · ')}
+                  </p>
+                )}
+                {d.signers?.map((s) => <code key={s}>Signer SHA-256 · {s}</code>)}
+              </>
+            )}
+          </div>
+        </details>
+        <details>
+          <summary>
+            <LockKeyhole />
+            <strong>All Android permissions</strong>
+            {d.permissions.length}
+            <ChevronRight />
+          </summary>
+          <div>
+            {d.permissions.map((n) => (
+              <code key={n}>
+                {n} · {installed ? (d.access[n] ? 'Granted' : 'No grant reported') : 'Requested'}
+              </code>
+            ))}
+          </div>
+        </details>
+      </section>
+    </>
+  )
+}
+export function Phone() {
+  const { path, query } = useRoute()
+  const [apps, setApps] = useState<InstalledApp[]>([])
+  const [items, save] = useState(saved)
+  const [search, setSearch] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [deep, setDeep] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const reports = path === '/reports' || path === '/scans'
+  const file = path === '/apk'
+  const d = items.find((x) => String(x.time) === query.get('local'))
+  const visible = apps.filter((a) =>
+    (a.label + ' ' + a.package).toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  async function load() {
+    setLoading(true)
+    setError('')
+    try {
+      setApps(await listInstalledApps())
+    } catch {
+      setError('Could not load apps. Reopen AppCheck after updating Android System WebView.')
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => {
+    void load()
+  }, [])
+  useEffect(() => {
+    document.documentElement.scrollTop = 0
+    setDeleting(false)
+  }, [path, d?.time])
+  function persist(next: RecordItem[]) {
+    save(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      setError('Could not save changes to phone storage.')
+    }
+  }
+  async function scan(pkg?: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const result = pkg ? await readPermissions(pkg) : await inspect(deep ? 'deep' : 'quick')
+      if (result) {
+        persist([result, ...items].slice(0, 30))
+        navigate(path + '?local=' + result.time, { replace: !!d })
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not finish the scan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="phone">
+      <header>
+        {d ? (
+          <button aria-label="Go back" onClick={() => navigate(path, { replace: true })}>
+            <ArrowLeft />
+          </button>
+        ) : (
+          <span>
+            <ShieldCheck />
+          </span>
+        )}
+        AppCheck
+        <small>
+          <LockKeyhole size={13} />
+          On device
+        </small>
+      </header>
+      {error && <p role="alert">{error}</p>}
+      {d ? (
+        <Result
+          key={d.time}
+          d={d}
+          busy={busy}
+          refresh={() => scan(d.pkg)}
+          onScanLinked={(scanId) =>
+            persist(items.map((item) => (item.time === d.time ? { ...item, scanId } : item)))
+          }
+          prior={items.find(
+            (x) =>
+              x.pkg === d.pkg &&
+              x.time < d.time &&
+              (d.mode === 'installed'
+                ? x.mode === 'installed'
+                : x.mode !== 'installed' && x.hash !== d.hash),
+          )}
+        />
+      ) : reports ? (
+        <>
+          <h1>Reports</h1>
+          <p>The latest 30 checks are saved on this phone.</p>
+          {items.length ? (
+            <section className="paper">
+              {items.map((x) => (
+                <button
+                  className="row"
+                  key={x.time}
+                  onClick={() => navigate('/reports?local=' + x.time)}
+                >
+                  {x.mode === 'installed' ? <Smartphone /> : <FileBox />}
+                  <span>
+                    <strong>{x.name}</strong>
+                    <small>
+                      {x.mode === 'installed' ? 'Permissions' : x.mode + ' APK'} · {stamp(x)}
+                    </small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </section>
+          ) : (
+            <div className="blank">
+              <History />
+              <h2>No reports yet</h2>
+              <p>Select an installed app to create your first report.</p>
+              <a className="solid" href="#/">
+                Choose an app
+              </a>
+            </div>
+          )}
+        </>
+      ) : file ? (
+        <>
+          <h1>Scan an APK</h1>
+          <p>Check an Android installation file without installing or uploading it.</p>
+          <section className="paper">
+            {[false, true].map((v) => (
+              <button
+                key={String(v)}
+                aria-pressed={deep === v}
+                className="row"
+                disabled={busy}
+                onClick={() => setDeep(v)}
+              >
+                <ScanLine />
+                <span>
+                  <strong>{v ? 'Deep scan' : 'Quick scan'}</strong>
+                  <small>
+                    {v
+                      ? 'Adds signer fingerprints and component counts'
+                      : 'Package details, permissions and SHA-256'}
+                  </small>
+                </span>
+                <i />
+              </button>
+            ))}
+          </section>
+          <button disabled={busy} className="solid" onClick={() => scan()}>
+            <FileBox />
+            {busy ? 'Reading file…' : 'Choose APK'}
+          </button>
+          <p>One standalone .apk file up to 300 MiB.</p>
+        </>
+      ) : (
+        <>
+          <section className="night welcome">
+            <div className="orbit">
+              <ShieldCheck />
+            </div>
+            <small>PRIVACY CHECK</small>
+            <h1>Who has access?</h1>
+            <p>Choose an app to review its permissions on this phone.</p>
+          </section>
+          <label>
+            <Search />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search apps or packages"
+              aria-label="Search apps"
+            />
+          </label>
+          <div className="line">
+            <h2>
+              Installed apps <small>{visible.length}</small>
+            </h2>
+            <button aria-label="Refresh apps" disabled={loading || busy} onClick={load}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} />
+            </button>
+          </div>
+          {loading ? (
+            <p role="status">Reading your app list…</p>
+          ) : !visible.length ? (
+            <p>
+              {search
+                ? 'No matching apps. Try another name.'
+                : 'Android did not return any visible apps.'}
+            </p>
+          ) : (
+            <section className="paper">
+              {visible.map((a) => (
+                <button
+                  className="row"
+                  key={a.package}
+                  disabled={busy}
+                  onClick={() => scan(a.package)}
+                >
+                  {icon(a)}
+                  <span>
+                    <strong>{a.label}</strong>
+                    <small>{a.package}</small>
+                  </span>
+                  <b>Check</b>
+                  <ChevronRight />
+                </button>
+              ))}
+            </section>
+          )}
+          <p>Only apps visible to AppCheck are listed.</p>
+        </>
+      )}
+      {d && (
+        <div className="pair">
+          {deleting ? (
+            <>
+              <button onClick={() => setDeleting(false)}>
+                <X />
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  persist(items.filter((x) => x !== d))
+                  navigate(path, { replace: true })
+                }}
+              >
+                Confirm deletion
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => {
+                  const closed = Array.from(
+                    document.querySelectorAll<HTMLDetailsElement>('details:not([open])'),
+                  )
+                  closed.forEach((x) => (x.open = true))
+                  openPrintDialog()
+                }}
+              >
+                <Printer />
+                Save PDF
+              </button>
+              <button onClick={() => setDeleting(true)}>
+                <Trash2 />
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <nav>
+        {(
+          [
+            ['/', 'Apps', LayoutGrid],
+            ['/apk', 'APK file', FileBox],
+            ['/reports', 'Reports', History],
+          ] as const
+        ).map(([to, title, Icon]) => (
+          <a
+            key={String(to)}
+            href={'#' + to}
+            aria-current={to === (reports ? '/reports' : file ? '/apk' : '/') ? 'page' : undefined}
+          >
+            <Icon />
+            {String(title)}
+          </a>
+        ))}
+      </nav>
+    </main>
+  )
+}

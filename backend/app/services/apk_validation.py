@@ -8,7 +8,7 @@ ANDROID_MANIFEST = "AndroidManifest.xml"
 
 
 class ApkValidationError(Exception):
-    """A rejected upload, carrying the HTTP status PayShield should return."""
+    """A rejected upload, carrying the HTTP status AppCheck should return."""
 
     def __init__(
         self,

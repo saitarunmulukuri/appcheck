@@ -9,7 +9,11 @@ import { defineConfig } from 'vitest/config'
 function mobileUiPath() {
   return {
     name: 'mobile-ui-path',
-    configureServer(server: { middlewares: { use: (handler: (req: { url?: string }, res: unknown, next: () => void) => void) => void } }) {
+    configureServer(server: {
+      middlewares: {
+        use: (handler: (req: { url?: string }, res: unknown, next: () => void) => void) => void
+      }
+    }) {
       server.middlewares.use((req, _res, next) => {
         if (req.url && req.url.startsWith('/mobile/')) {
           req.url = req.url.slice('/mobile'.length)
@@ -32,8 +36,14 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      '/api': process.env.PAYSHIELD_API_PROXY ?? 'http://127.0.0.1:8000',
-      '/health': process.env.PAYSHIELD_API_PROXY ?? 'http://127.0.0.1:8000',
+      '/api':
+        process.env.APPCHECK_API_PROXY ??
+        process.env.PAYSHIELD_API_PROXY ??
+        'http://127.0.0.1:8000',
+      '/health':
+        process.env.APPCHECK_API_PROXY ??
+        process.env.PAYSHIELD_API_PROXY ??
+        'http://127.0.0.1:8000',
     },
   },
   test: {

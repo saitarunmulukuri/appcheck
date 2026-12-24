@@ -1,20 +1,29 @@
 import { openPrintDialog } from '@/lib/android'
+import { Plan } from '@/components/Plan'
+import { Assistant } from '@/components/Assistant'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, CheckCircle2, FileText, Printer, ShieldAlert, ShieldCheck } from 'lucide-react'
 
+import { EngineStatusGrid } from '@/components/EngineStatusGrid'
+import { PermissionsPanel } from '@/components/PermissionsPanel'
 import { LoadingState } from '@/components/States'
 import { SEVERITIES, SeverityChip } from '@/components/SeverityChip'
 import {
   type Finding,
-  type PaymentAssessment,
-  type PaymentRuleResult,
   type Scan,
+  type ScanEngine,
+  type ScanPermissionsResponse,
+  type SecurityAssessment,
+  type SecurityRuleResult,
   type Summary,
   errorMessage,
   getAllFindings,
   getAssessment,
   getScan,
+  getScanEngines,
+  getScanPermissions,
   getSummary,
+  isAnalyzableStatus,
 } from '@/lib/api'
 import { formatBytes, formatDateTime, pluralize } from '@/lib/format'
 
@@ -102,8 +111,10 @@ interface ReportPageProps {
 export function ReportPage({ scanId, onBack }: ReportPageProps) {
   const [scan, setScan] = useState<Scan | null>(null)
   const [summary, setSummary] = useState<Summary | null>(null)
-  const [assessment, setAssessment] = useState<PaymentAssessment | null>(null)
+  const [assessment, setAssessment] = useState<SecurityAssessment | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
+  const [engines, setEngines] = useState<ScanEngine[]>([])
+  const [permissionsData, setPermissionsData] = useState<ScanPermissionsResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -114,20 +125,26 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
     setSummary(null)
     setAssessment(null)
     setFindings([])
+    setEngines([])
+    setPermissionsData(null)
     try {
       const scanData = await getScan(scanId)
       setScan(scanData)
-      if (scanData.status !== 'Completed') {
+      if (!isAnalyzableStatus(scanData.status)) {
         return
       }
-      const [summaryData, assessmentData, findingData] = await Promise.all([
+      const [summaryData, assessmentData, findingData, enginesData, permsData] = await Promise.all([
         getSummary(scanId),
         getAssessment(scanId),
         getAllFindings(scanId),
+        getScanEngines(scanId).catch(() => null),
+        getScanPermissions(scanId).catch(() => null),
       ])
       setSummary(summaryData)
       setAssessment(assessmentData)
       setFindings(findingData.items)
+      setEngines(enginesData?.engines ?? [])
+      setPermissionsData(permsData)
     } catch (err) {
       setError(errorMessage(err, 'Could not load the report.'))
     } finally {
@@ -203,7 +220,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
     )
   }
 
-  if (scan.status !== 'Completed' || !summary) {
+  if (!isAnalyzableStatus(scan.status) || !summary) {
     return (
       <div className="space-y-4">
         <div className="print:hidden">
@@ -248,9 +265,9 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                 <ShieldCheck className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-sm font-semibold leading-tight text-foreground">PayShield</p>
+                <p className="text-sm font-semibold leading-tight text-foreground">AppCheck</p>
                 <p className="text-[11px] leading-4 text-muted-foreground">
-                  Android APK Security Analyser
+                  Mobile Application Security &amp; Inspection Tool
                 </p>
               </div>
             </div>
@@ -336,26 +353,31 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
             </dl>
           </section>
 
-          {/* 2. Methodology */}
+          {/* 2. Methodology & engines */}
           <section aria-labelledby="report-methodology">
             <h2 id="report-methodology" className="text-base font-semibold text-foreground">
-              2. Scan methodology and engine
+              2. Scan methodology and analysis engines
             </h2>
             <div className="mt-3 space-y-2.5 text-sm leading-relaxed text-muted-foreground print:break-inside-avoid">
               <p>
-                The APK was uploaded to the PayShield backend, validated and inspected statically
-                with MobSF (Mobile Security Framework). PayShield never executes uploaded APKs.
+                The APK was uploaded to the AppCheck backend, SHA-256 hashed, validated, and
+                inspected statically using MobSF, Androguard, and Quark Engine. AppCheck never
+                installs or executes uploaded APKs.
               </p>
               <p>
-                Raw scanner output is normalised into findings with a severity, a confidence level,
-                MASVS mapping, supporting evidence and a recommended fix. Payment-specific rules are
-                then assessed against those findings to produce the indicative risk level.
-              </p>
-              <p>
-                The exact MobSF version is not recorded in this scan result, so it is not listed in
-                this report.
+                Findings across engines are normalised into a unified schema, deduplicated without
+                inflating severity, correlated on shared code or component evidence, and combined
+                into a deterministic security score.
               </p>
             </div>
+            {engines.length > 0 ? (
+              <div className="mt-4">
+                <EngineStatusGrid
+                  engines={engines}
+                  scanCompleteness={summary.scan_completeness ?? scan.scan_completeness}
+                />
+              </div>
+            ) : null}
           </section>
 
           {/* 3. Executive summary / indicative risk */}
@@ -365,6 +387,14 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
             </h2>
             <div className="mt-3 rounded-md border border-border p-4 print:break-inside-avoid">
               <div className="flex flex-wrap items-center gap-3">
+                {summary.grade ? (
+                  <span className="badge border-primary bg-primary px-2.5 py-1 font-mono text-[13px] font-bold text-primary-foreground">
+                    Grade {summary.grade}
+                    {summary.score !== null && summary.score !== undefined
+                      ? ` · ${summary.score}/100`
+                      : ''}
+                  </span>
+                ) : null}
                 <span
                   className={`badge px-2.5 py-1 text-[13px] font-semibold ${
                     riskStyles[summary.risk_level] ??
@@ -373,7 +403,11 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                 >
                   {summary.risk_level} risk
                 </span>
-                <span className="text-xs text-muted-foreground">Indicative risk level</span>
+                <span className="text-xs text-muted-foreground">
+                  {summary.scan_completeness === 'partial'
+                    ? `Partial assessment (${summary.completed_engines ?? 0}/${summary.total_engines ?? 3} engines)`
+                    : 'Indicative risk level'}
+                </span>
                 <span className="text-xs text-muted-foreground">
                   · {totalFindings} {pluralize(totalFindings, 'finding')} reported
                 </span>
@@ -403,7 +437,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
 
               <div className="mt-4 grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
                 <div>
-                  <p className="section-label">Payment-rule assessment</p>
+                  <p className="section-label">Security-rule assessment</p>
                   <p className="mt-1 text-sm text-foreground">
                     {triggeredRules.length} triggered · {notObservedRules.length} not observed ·{' '}
                     {manualRules.length} manual review
@@ -435,6 +469,8 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
           </section>
 
           {/* 4. Findings */}
+          <Plan findings={findings} print />
+          <Assistant scanId={scanId} />
           <section aria-labelledby="report-findings">
             <h2 id="report-findings" className="text-base font-semibold text-foreground">
               4. Findings overview and details
@@ -583,12 +619,17 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                 )
               })}
             </div>
+            {permissionsData && permissionsData.items.length > 0 ? (
+              <div className="mt-5">
+                <PermissionsPanel permissions={permissionsData.items} note={permissionsData.note} />
+              </div>
+            ) : null}
           </section>
 
-          {/* 6. Payment rules & MASVS */}
+          {/* 6. Security rules & MASVS */}
           <section aria-labelledby="report-rules">
             <h2 id="report-rules" className="text-base font-semibold text-foreground">
-              6. Payment-rule assessment and OWASP MASVS mapping
+              6. Security-rule assessment and OWASP MASVS mapping
             </h2>
             {assessment ? (
               <div className="mt-3 space-y-4">
@@ -597,7 +638,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                     <thead>
                       <tr className="border-b border-border bg-secondary/40 text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
                         <th scope="col" className="px-3 py-2.5 font-semibold">
-                          Payment rule
+                          Security rule
                         </th>
                         <th scope="col" className="px-3 py-2.5 font-semibold">
                           MASVS
@@ -611,7 +652,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                       </tr>
                     </thead>
                     <tbody>
-                      {assessment.rules.map((rule: PaymentRuleResult) => (
+                      {assessment.rules.map((rule: SecurityRuleResult) => (
                         <tr key={rule.id} className="border-b border-border last:border-b-0">
                           <td className="px-3 py-2.5 align-top">
                             <p className="font-medium text-foreground">{rule.title}</p>
@@ -672,7 +713,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
               </div>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                The payment-rule assessment is not available for this scan.
+                The security-rule assessment is not available for this scan.
               </p>
             )}
           </section>
@@ -721,12 +762,12 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
                   </p>
                   <p>
                     {triggeredRules.length > 0
-                      ? `${triggeredRules.length} payment ${pluralize(
+                      ? `${triggeredRules.length} security ${pluralize(
                           triggeredRules.length,
                           'rule was',
                           'rules were',
                         )} triggered by reported findings.`
-                      : 'No payment rules were triggered by reported findings.'}{' '}
+                      : 'No security rules were triggered by reported findings.'}{' '}
                     {manualRules.length > 0
                       ? `${manualRules.length} ${pluralize(
                           manualRules.length,
@@ -748,7 +789,7 @@ export function ReportPage({ scanId, onBack }: ReportPageProps) {
             <div className="flex items-center gap-2">
               <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                PayShield report for {scan.filename} · Scan {scan.scan_id}
+                AppCheck report for {scan.filename} · Scan {scan.scan_id}
               </span>
             </div>
             <p className="mt-1">Indicative results. Static analysis only.</p>

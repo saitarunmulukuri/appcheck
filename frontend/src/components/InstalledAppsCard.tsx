@@ -163,8 +163,7 @@ export function InstalledAppsCard({ canScan }: { canScan: boolean }) {
             Installed apps
           </h2>
           <p className="card-description">
-            Apps visible to Android on this device. Scan authorised DIVA, InsecureBankv2 and OVAA
-            builds.
+            Apps visible to Android on this device for authorised static analysis.
           </p>
         </div>
         <button
@@ -263,6 +262,19 @@ export function InstalledAppsCard({ canScan }: { canScan: boolean }) {
                       Version {app.versionName || app.versionCode} · Target SDK {app.targetSdk}
                       {app.systemApp ? ' · System app' : ''}
                     </p>
+                    {app.access && (
+                      <details className="mt-2 text-xs">
+                        <summary className="py-2 font-semibold">
+                          Permission status ({Object.keys(app.access).length})
+                        </summary>
+                        <p>Android grant flags at last refresh. Actual use is unknown.</p>
+                        {Object.entries(app.access).map(([key, value]) => (
+                          <p className="break-all border-t py-2" key={key}>
+                            {key} · {value ? 'Granted' : 'No grant reported'}
+                          </p>
+                        ))}
+                      </details>
+                    )}
                     {app.unavailableReason ? (
                       <p className="mt-1 text-xs text-muted-foreground">{app.unavailableReason}</p>
                     ) : null}

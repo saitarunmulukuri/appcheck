@@ -1,6 +1,6 @@
 export type Theme = 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'payshield-theme'
+export const THEME_STORAGE_KEY = 'appcheck-theme'
 
 export function systemTheme(): Theme {
   if (typeof window === 'undefined' || !window.matchMedia) {
