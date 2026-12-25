@@ -16,6 +16,7 @@ import {
 import { chooseAndroidApk, hasAndroidPickers, stageInstalledAppInfo } from '@/lib/android'
 import { navigate } from '@/lib/router'
 import { ScoreSpeedometer } from '@/components/ScoreSpeedometer'
+import { describeFinding } from '@/lib/plainFindings'
 
 const DEFAULT_ENGINES = [
   { key: 'mobsf', label: 'MobSF' },
@@ -416,30 +417,73 @@ export function EngineCoverage({
             </span>
           </div>
           <div className="findings-list">
-            {shownFindings.map((f, idx) => (
-              <details
-                key={f.id}
-                className={`finding-card ${severityClass(f.severity)}-accent anim-item`}
-                style={{ animationDelay: `${Math.min(idx % FINDINGS_STEP, 8) * 35}ms` }}
-              >
-                <summary>
-                  <span className={`sev-badge ${severityClass(f.severity)}`}>{f.severity}</span>
-                  <span className="finding-title">{f.title}</span>
-                  <ChevronRight className="finding-caret" size={16} />
-                </summary>
-                <div className="finding-body">
-                  <p className="finding-meta">
-                    {(f.contributing_engines?.length ? f.contributing_engines : [f.source]).join(
-                      ', ',
-                    )}{' '}
-                    · {f.confidence} confidence
-                    {f.category ? ` · ${f.category}` : ''}
-                  </p>
-                  {f.evidence ? <code>{f.evidence}</code> : null}
-                  {f.recommendation ? <p className="finding-fix">{f.recommendation}</p> : null}
-                </div>
-              </details>
-            ))}
+            {shownFindings.map((f, idx) => {
+              const info = describeFinding(f)
+              const enginesLabel = (
+                f.contributing_engines?.length ? f.contributing_engines : [f.source]
+              ).join(', ')
+              return (
+                <details
+                  key={f.id}
+                  className={`finding-card ${severityClass(f.severity)}-accent anim-item`}
+                  style={{ animationDelay: `${Math.min(idx % FINDINGS_STEP, 8) * 35}ms` }}
+                >
+                  <summary>
+                    <span className={`sev-badge ${severityClass(f.severity)}`}>{f.severity}</span>
+                    <span className="finding-head-text">
+                      <span className="finding-title">{info.title}</span>
+                      <span className="finding-preview">{info.preview}</span>
+                    </span>
+                    <ChevronRight className="finding-caret" size={16} />
+                  </summary>
+                  <div className="finding-body">
+                    <div className="finding-explain">
+                      <span className="finding-label">What this means</span>
+                      <p>{info.meaning}</p>
+                    </div>
+                    <div className="finding-action-box">
+                      <span className="finding-label">What you can do</span>
+                      <p>{info.action}</p>
+                    </div>
+                    {info.evidenceSummary ? (
+                      <p className="finding-where">
+                        <strong>Where found:</strong> {info.evidenceSummary}
+                      </p>
+                    ) : null}
+                    <details className="tech-details">
+                      <summary>
+                        <span>Technical details (for developers)</span>
+                        <ChevronRight className="tech-caret" size={14} />
+                      </summary>
+                      <div className="tech-details-body">
+                        {info.originalTitle ? (
+                          <p className="finding-meta">
+                            <strong>Rule:</strong> {info.originalTitle}
+                          </p>
+                        ) : null}
+                        <p className="finding-meta">
+                          <strong>Found by:</strong> {enginesLabel} · {f.confidence} confidence
+                          {f.category ? ` · ${f.category}` : ''}
+                        </p>
+                        {f.file_path ? (
+                          <p className="finding-meta">
+                            <strong>File:</strong> {f.file_path}
+                          </p>
+                        ) : null}
+                        {info.technicalNote ? (
+                          <p className="finding-meta">
+                            <strong>Reference:</strong> {info.technicalNote}
+                          </p>
+                        ) : null}
+                        {info.rawEvidence ? (
+                          <code className="tech-code">{info.rawEvidence}</code>
+                        ) : null}
+                      </div>
+                    </details>
+                  </div>
+                </details>
+              )
+            })}
           </div>
           {remaining > 0 || visibleCount > INITIAL_FINDINGS ? (
             <div className="findings-pager">
