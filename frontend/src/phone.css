@@ -12,9 +12,10 @@
   --chip-bg: #e1ece9;
   --chip-ink: #1e5249;
   --shadow-card: 0 1px 2px rgba(15, 32, 35, 0.04), 0 8px 24px rgba(15, 32, 35, 0.05);
-  --shadow-dock: 0 14px 36px rgba(10, 26, 28, 0.16), 0 2px 8px rgba(10, 26, 28, 0.08);
-  --dock-bg: rgba(255, 255, 255, 0.86);
-  --topbar-bg: rgba(244, 246, 245, 0.82);
+  --shadow-dock: 0 18px 40px rgba(10, 26, 28, 0.14), 0 3px 10px rgba(10, 26, 28, 0.06);
+  --dock-bg: rgba(255, 255, 255, 0.91);
+  --topbar-bg: rgba(244, 247, 246, 0.88);
+  --bg-glow: radial-gradient(ellipse 90% 240px at 50% -40px, rgba(11, 110, 94, 0.08), transparent 72%);
 
   --tone-good: #0f9f74;
   --tone-good-bg: #dcfce7;
@@ -33,10 +34,12 @@
   --tone-low-ink: #075985;
 
   min-height: 100dvh;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-glow);
+  background-repeat: no-repeat;
   color: var(--ink);
   color-scheme: light;
-  padding: 0 16px 118px;
+  padding: 0 16px 124px;
   font:
     15px/1.45 Inter,
     Roboto,
@@ -63,9 +66,10 @@
   --chip-bg: #1b2f35;
   --chip-ink: #95f2cd;
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.32);
-  --shadow-dock: 0 16px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --dock-bg: rgba(18, 30, 34, 0.84);
-  --topbar-bg: rgba(11, 18, 20, 0.82);
+  --shadow-dock: 0 18px 44px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --dock-bg: rgba(18, 30, 34, 0.9);
+  --topbar-bg: rgba(11, 18, 20, 0.88);
+  --bg-glow: radial-gradient(ellipse 90% 240px at 50% -40px, rgba(54, 211, 178, 0.09), transparent 72%);
 
   --tone-good: #34d399;
   --tone-good-bg: #10382c;
@@ -103,14 +107,14 @@
   position: sticky;
   top: 0;
   z-index: 15;
-  height: 66px;
+  height: 60px;
   gap: 11px;
-  margin: 0 -16px 8px;
+  margin: 0 -16px 12px;
   padding: 0 16px;
   background: var(--topbar-bg);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid rgba(15, 32, 35, 0.06);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border-bottom: 1px solid rgba(15, 32, 35, 0.055);
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease;
@@ -121,17 +125,19 @@
 .phone .brand-mark {
   display: grid;
   place-items: center;
-  background: linear-gradient(145deg, #0d826e, #094f44);
+  background: linear-gradient(145deg, #0e8d77, #084d42);
   color: #fff;
-  border-radius: 12px;
-  width: 36px;
-  height: 36px;
+  border-radius: 11px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(11, 110, 94, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 4px 12px rgba(11, 110, 94, 0.24);
 }
 .phone .brand-mark svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
 }
 .phone .back-btn {
   width: 38px;
@@ -195,31 +201,10 @@
   text-overflow: ellipsis;
 }
 .phone .brand-title {
-  font-size: 20px;
-  letter-spacing: -0.65px;
+  font-size: 21px;
+  letter-spacing: -0.7px;
   font-weight: 780;
   color: var(--ink);
-}
-.phone .brand-tag {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
-  color: var(--chip-ink);
-  background: var(--sea-soft);
-  border: 1px solid rgba(11, 110, 94, 0.16);
-  padding: 4px 10px;
-  border-radius: 999px;
-}
-.phone .brand-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sea);
-  animation: pulseDot 2.2s ease-in-out infinite;
 }
 .phone .hero-app .hero-top {
   display: flex;
@@ -333,52 +318,48 @@
   word-break: normal;
   overflow-wrap: break-word;
 }
-.phone .welcome p {
-  width: 72%;
-  max-width: 28ch;
-}
-.phone .welcome h1 {
-  font-size: clamp(23px, 6.4vw, 30px);
-}
-.phone .orbit {
-  position: absolute;
-  z-index: -1;
-  right: -12px;
-  top: 50%;
-  transform: translateY(-50%) rotate(12deg);
-  border-radius: 50%;
-  width: 104px;
-  height: 104px;
-  display: grid;
-  place-items: center;
-  color: #95f2cd;
-  border: 1px solid rgba(149, 242, 205, 0.28);
-  box-shadow:
-    0 0 0 14px rgba(149, 242, 205, 0.05),
-    0 0 0 15px rgba(149, 242, 205, 0.12),
-    0 0 0 32px rgba(149, 242, 205, 0.04);
-}
-.phone .orbit svg {
-  width: 54px;
-  height: 54px;
-  stroke-width: 1.3;
-  fill: rgba(131, 255, 224, 0.12);
-}
 
 .phone .search-box,
 .phone .paper,
 .phone .pair button {
-  border-radius: 20px;
+  border-radius: 22px;
   border: 1px solid var(--edge);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 .phone .search-box {
-  padding: 0 14px;
+  padding: 0 8px 0 14px;
   color: var(--sub);
-  border-radius: 15px;
+  border-radius: 16px;
+  gap: 8px;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
-.phone .search-box:focus-within,
+.phone .search-box:focus-within {
+  border-color: rgba(11, 110, 94, 0.45);
+  box-shadow:
+    0 0 0 3px rgba(11, 110, 94, 0.12),
+    var(--shadow-card);
+  outline: none;
+}
+.dark .phone .search-box:focus-within {
+  border-color: rgba(54, 211, 178, 0.5);
+  box-shadow:
+    0 0 0 3px rgba(54, 211, 178, 0.14),
+    var(--shadow-card);
+}
+.phone .search-clear {
+  min-width: 34px;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--sub);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
 .phone :focus-visible {
   outline: 2px solid var(--sea);
   outline-offset: 1px;
@@ -392,18 +373,23 @@
   outline: none !important;
   font-size: 14.5px;
 }
+.phone input::-webkit-search-cancel-button {
+  display: none;
+}
 .phone input::placeholder {
   color: var(--sub);
 }
 
 .phone .apps-toolbar {
   justify-content: space-between;
-  margin: 14px 0 8px;
+  margin: 16px 2px 10px;
   gap: 8px;
 }
 .phone .apps-toolbar h2 {
   margin: 0;
   white-space: nowrap;
+  font-size: 15.5px;
+  letter-spacing: -0.3px;
 }
 .phone .toolbar-actions {
   display: flex;
@@ -411,22 +397,25 @@
   gap: 6px;
 }
 .phone .sort-pill {
-  min-height: 36px;
+  min-height: 34px;
   min-width: auto;
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--edge);
   background: var(--surface);
-  color: var(--ink);
+  color: var(--sub);
   font-size: 12px;
   font-weight: 600;
   gap: 5px;
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 1px 3px rgba(15, 32, 35, 0.04);
 }
 .phone .sort-pill.active {
-  background: var(--sea-soft);
-  border-color: var(--sea);
+  background: var(--sea-active);
+  border-color: rgba(11, 110, 94, 0.28);
   color: var(--sea);
+}
+.dark .phone .sort-pill.active {
+  border-color: rgba(54, 211, 178, 0.34);
 }
 .phone .sort-pill svg {
   width: 14px;
@@ -434,15 +423,16 @@
   color: currentColor;
 }
 .phone .icon-round {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--edge);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  color: var(--sub);
+  box-shadow: 0 1px 3px rgba(15, 32, 35, 0.04);
 }
 
 .phone button {
@@ -487,8 +477,80 @@
   border-top: 1px solid var(--edge);
 }
 .phone .row img {
-  border-radius: 11px;
+  border-radius: 12px;
   flex-shrink: 0;
+}
+.phone .app-row {
+  position: relative;
+  padding: 12px 14px;
+  gap: 13px;
+}
+.phone .app-row + .app-row {
+  border-top: 0;
+}
+.phone .app-row + .app-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 71px;
+  right: 14px;
+  height: 1px;
+  background: var(--edge);
+}
+.phone .app-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface-2);
+  border: 1px solid rgba(15, 32, 35, 0.08);
+  box-shadow: 0 2px 6px rgba(15, 32, 35, 0.06);
+}
+.dark .phone .app-icon {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.phone .app-meta {
+  flex: 1;
+  min-width: 0;
+}
+.phone .app-meta strong {
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phone .row span.app-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.phone .row span.size-chip {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--sub);
+  white-space: nowrap;
+}
+.phone .row svg.row-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--sub);
+  opacity: 0.65;
+}
+.phone .list-footnote {
+  text-align: center;
+  margin-top: 2px;
+  font-size: 12px;
+  opacity: 0.85;
 }
 .phone .row span,
 .phone summary strong {
@@ -1307,12 +1369,15 @@
   gap: 2px;
   padding: 6px;
   border-radius: 999px;
-  border: 1px solid var(--edge);
+  border: 1px solid rgba(15, 32, 35, 0.08);
   background: var(--dock-bg);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
   box-shadow: var(--shadow-dock);
   z-index: 20;
+}
+.dark .phone nav.pill-dock {
+  border-color: rgba(255, 255, 255, 0.08);
 }
 .phone nav.pill-dock a,
 .phone nav.pill-dock button.dock-action {
@@ -1411,7 +1476,6 @@
   .phone .eng-dot.eng-running,
   .phone .anim-rise,
   .phone .anim-item,
-  .phone .brand-dot,
   .phone .gauge-tip-halo,
   .phone .gauge-scan-ring,
   .phone .scan-shimmer,

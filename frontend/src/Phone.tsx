@@ -151,7 +151,7 @@ function stamp(d: RecordItem) {
   })
 }
 function icon(a: InstalledApp) {
-  return <img loading="lazy" width="42" height="42" alt="" src={a.icon} />
+  return <img className="app-icon" loading="lazy" width="44" height="44" alt="" src={a.icon} />
 }
 function status(d: RecordItem, keys: string) {
   if (keys.startsWith('READ_MEDIA_') && (d.mode !== 'installed' || d.sdk < 33 || d.target < 33)) {
@@ -759,15 +759,9 @@ export function Phone() {
             </div>
           </div>
         ) : (
-          <>
-            <strong className="brand-title">
-              {settingsPage ? 'Settings' : file ? 'APK File' : reports ? 'Reports' : 'AppCheck'}
-            </strong>
-            <span className="brand-tag">
-              <span className="brand-dot" aria-hidden="true" />
-              AppCheck
-            </span>
-          </>
+          <strong className="brand-title">
+            {settingsPage ? 'Settings' : file ? 'APK File' : reports ? 'Reports' : 'AppCheck'}
+          </strong>
         )}
       </header>
 
@@ -864,14 +858,6 @@ export function Phone() {
         </>
       ) : (
         <>
-          <section className="night welcome">
-            <div className="orbit">
-              <ShieldCheck />
-            </div>
-            <small>SECURITY AUDIT</small>
-            <h1>Inspect any app</h1>
-            <p>Review permissions, run 3 static engines, and get guided AI advice.</p>
-          </section>
           <label className="search-box">
             <Search />
             <input
@@ -881,6 +867,16 @@ export function Phone() {
               placeholder="Search apps or packages"
               aria-label="Search apps"
             />
+            {search ? (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+              >
+                <X size={15} />
+              </button>
+            ) : null}
           </label>
           <div className="line apps-toolbar">
             <h2>
@@ -894,7 +890,7 @@ export function Phone() {
                 title="Cycle size sort: Low to High, High to Low, Name"
                 onClick={cycleSort}
               >
-                <SortIcon size={15} />
+                <SortIcon size={14} />
                 <span>{sortLabel}</span>
               </button>
               <button
@@ -919,30 +915,31 @@ export function Phone() {
                 : 'Android did not return any visible apps.'}
             </p>
           ) : (
-            <section className="paper anim-rise">
+            <section className="paper app-list anim-rise">
               {visible.map((a, idx) => (
                 <button
-                  className="row anim-item"
-                  style={{ animationDelay: `${Math.min(idx, 10) * 28}ms` }}
+                  className="row app-row anim-item"
+                  style={{ animationDelay: `${Math.min(idx, 10) * 24}ms` }}
                   key={a.package}
                   disabled={busy}
                   onClick={() => scan(a.package)}
                 >
                   {icon(a)}
-                  <span>
+                  <span className="app-meta">
                     <strong>{a.label}</strong>
-                    <small>
-                      {a.package}
-                      {a.sizeBytes ? ` · ${formatBytes(a.sizeBytes)}` : ''}
-                    </small>
+                    <small>{a.package}</small>
                   </span>
-                  <b>Check</b>
-                  <ChevronRight />
+                  <span className="app-right">
+                    {a.sizeBytes ? (
+                      <span className="size-chip">{formatBytes(a.sizeBytes)}</span>
+                    ) : null}
+                    <ChevronRight className="row-chevron" />
+                  </span>
                 </button>
               ))}
             </section>
           )}
-          <p className="hint-copy">Only apps visible to AppCheck are listed.</p>
+          <p className="hint-copy list-footnote">Only apps visible to AppCheck are listed.</p>
         </>
       )}
 

@@ -125,17 +125,23 @@ it('sorts installed apps from low size to high size and high size to low size', 
   vi.stubGlobal('AppCheckAndroid', channel)
   render(<Phone />)
   await screen.findByText('TinyApp')
+  expect(screen.queryByText('Inspect any app')).toBeNull()
+  expect(screen.getByText('2 MiB')).toBeInTheDocument()
 
   const sortBtn = screen.getByRole('button', { name: /Sort apps by size/i })
   fireEvent.click(sortBtn)
   expect(sortBtn).toHaveTextContent('Low → High')
-  const ascOrder = screen.getAllByRole('button', { name: /Check$/ }).map((el) => el.textContent)
+  const ascOrder = screen
+    .getAllByRole('button', { name: /org\.(tiny|mid|big)/ })
+    .map((el) => el.textContent)
   expect(ascOrder[0]).toContain('TinyApp')
   expect(ascOrder[2]).toContain('BigApp')
 
   fireEvent.click(sortBtn)
   expect(sortBtn).toHaveTextContent('High → Low')
-  const descOrder = screen.getAllByRole('button', { name: /Check$/ }).map((el) => el.textContent)
+  const descOrder = screen
+    .getAllByRole('button', { name: /org\.(tiny|mid|big)/ })
+    .map((el) => el.textContent)
   expect(descOrder[0]).toContain('BigApp')
   expect(descOrder[2]).toContain('TinyApp')
 })
