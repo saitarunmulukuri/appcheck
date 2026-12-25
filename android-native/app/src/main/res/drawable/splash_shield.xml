@@ -1,0 +1,51 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- Android 12+ splash safe-zone matching React SplashScreen sapphire lens -->
+    <path
+        android:fillColor="#262D3A"
+        android:strokeColor="#55FFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M108,82 H180 C194.36,82 206,93.64 206,108 V180 C206,194.36 194.36,206 180,206 H108 C93.64,206 82,194.36 82,180 V108 C82,93.64 93.64,82 108,82 Z" />
+
+    <path
+        android:fillColor="#0B0E14"
+        android:pathData="M144,98 C169.4,98 190,118.6 190,144 C190,169.4 169.4,190 144,190 C118.6,190 98,169.4 98,144 C98,118.6 118.6,98 144,98 Z" />
+
+    <path android:pathData="M144,104 C166.09,104 184,121.91 184,144 C184,166.09 166.09,184 144,184 C121.91,184 104,166.09 104,144 C104,121.91 121.91,104 144,104 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="130"
+                android:centerY="126"
+                android:gradientRadius="60">
+                <item android:color="#60A5FA" android:offset="0" />
+                <item android:color="#2563EB" android:offset="0.45" />
+                <item android:color="#1E3A8A" android:offset="0.82" />
+                <item android:color="#0F172A" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path
+        android:fillColor="#44FFFFFF"
+        android:pathData="M114,130 C118,114 131,106 144,106 C157,106 170,114 174,130 C164,122 154,120 144,120 C134,120 124,122 114,130 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M144,120 L163,128 V144 C163,157 154,166 144,170 C134,166 125,157 125,144 V128 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M135.5,145 L141.5,151 L153,138.5" />
+</vector>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Settings } from 'lucide-react'
 import {
   ApiError,
@@ -17,6 +17,7 @@ import { chooseAndroidApk, hasAndroidPickers, stageInstalledAppInfo } from '@/li
 import { navigate } from '@/lib/router'
 import { ScoreSpeedometer } from '@/components/ScoreSpeedometer'
 import { describeFinding } from '@/lib/plainFindings'
+import { RiskBreakdown } from '@/components/RiskBreakdown'
 
 const DEFAULT_ENGINES = [
   { key: 'mobsf', label: 'MobSF' },
@@ -84,6 +85,13 @@ export interface EngineCoverageProps {
   initialScanId?: string
   onScanLinked?: (scanId: string) => void
   onScanReadyChange?: (ready: boolean) => void
+  onScanData?: (payload: {
+    score: number | null
+    grade: string | null
+    riskLevel: string | null
+    counts: Record<string, number>
+    findings: Finding[]
+  }) => void
 }
 
 export function EngineCoverage({
@@ -91,7 +99,10 @@ export function EngineCoverage({
   initialScanId,
   onScanLinked,
   onScanReadyChange,
+  onScanData,
 }: EngineCoverageProps = {}) {
+  const onScanDataRef = useRef(onScanData)
+  onScanDataRef.current = onScanData
   const [scanId, setScanId] = useState<string | null>(initialScanId ?? null)
   const [engines, setEngines] = useState<ScanEngine[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -122,6 +133,15 @@ export function EngineCoverage({
         ])
         if (sum) setSummary(sum)
         if (findRes) setFindings(findRes.items)
+        if (sum || findRes) {
+          onScanDataRef.current?.({
+            score: sum?.score ?? null,
+            grade: sum?.grade ?? null,
+            riskLevel: sum?.risk_level ?? null,
+            counts: sum?.severity_counts ?? findRes?.severity_counts ?? {},
+            findings: findRes?.items ?? [],
+          })
+        }
       }
       return scan.status
     },
@@ -297,6 +317,8 @@ export function EngineCoverage({
         scoredFindingCount={scoredTotal}
         scanning={running && Boolean(scanId)}
       />
+
+      <RiskBreakdown findings={findings} />
 
       {summary?.score !== null && summary?.score !== undefined ? (
         <details className="score-math">

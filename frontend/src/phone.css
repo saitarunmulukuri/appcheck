@@ -14,12 +14,12 @@
   --sea-active: #e2ebfc;
   --brass: #b8671c;
   --brass-soft: #fef0de;
-  --sub: #535a68;
+  --sub: #3e4552;
   --edge: #cbc4b6;
-  --groove-dark: rgba(96, 86, 68, 0.2);
-  --groove-light: rgba(255, 255, 255, 0.85);
+  --groove-dark: rgba(96, 86, 68, 0.22);
+  --groove-light: rgba(255, 255, 255, 0.88);
   --chip-bg: #dad4c8;
-  --chip-ink: #343b49;
+  --chip-ink: #222731;
   --shadow-card:
     inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
     inset 0 -1px 0 rgba(130, 120, 102, 0.22),
@@ -92,19 +92,19 @@
   --surface-2: #191d24;
   --well: #13161c;
   --ink: #eef1f7;
-  --sea: #60a5fa;
-  --sea-strong: #2563eb;
-  --sea-deep: #1e3a8a;
+  --sea: #93c5fd;
+  --sea-strong: #1d4ed8;
+  --sea-deep: #172554;
   --sea-soft: #1a2d52;
   --sea-active: #1a2842;
-  --brass: #e0a14e;
+  --brass: #f0b35e;
   --brass-soft: #3b2b14;
-  --sub: #9aa3b2;
-  --edge: #343b47;
-  --groove-dark: rgba(0, 0, 0, 0.58);
-  --groove-light: rgba(255, 255, 255, 0.06);
+  --sub: #b8c2d1;
+  --edge: #38404d;
+  --groove-dark: rgba(0, 0, 0, 0.62);
+  --groove-light: rgba(255, 255, 255, 0.08);
   --chip-bg: #151920;
-  --chip-ink: #cbd5e1;
+  --chip-ink: #e2e8f0;
   --shadow-card:
     inset 0 1px 0 rgba(255, 255, 255, 0.11),
     inset 0 -1px 0 rgba(0, 0, 0, 0.55),
@@ -404,9 +404,12 @@
   margin: 6px 0 6px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
+.phone .night strong {
+  color: #ffffff;
+}
 .phone .night p {
   margin: 0;
-  color: #cbd5e1;
+  color: #e2e8f0;
   font-size: 13.5px;
   overflow-wrap: break-word;
 }
@@ -482,6 +485,11 @@
 }
 .phone input::placeholder {
   color: var(--sub);
+  opacity: 0.92;
+}
+.phone input,
+.phone textarea {
+  caret-color: var(--sea);
 }
 
 .phone .apps-toolbar {
@@ -520,20 +528,20 @@
 }
 .phone .sort-pill.active {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.25), transparent 55%),
-    linear-gradient(180deg, var(--sea), var(--sea-strong));
-  border-color: var(--sea-deep);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 55%),
+    linear-gradient(180deg, #2563eb, #1e3a8a);
+  border-color: #172554;
   color: #fff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 2px 0 var(--sea-deep),
-    0 4px 10px rgba(29, 78, 216, 0.3);
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 2px 0 #172554,
+    0 4px 10px rgba(29, 78, 216, 0.32);
 }
 .dark .phone .sort-pill.active {
-  border-color: #1d4ed8;
+  border-color: #172554;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 55%),
-    linear-gradient(180deg, #3b82f6, #1d4ed8);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 55%),
+    linear-gradient(180deg, #2563eb, #1e3a8a);
   color: #fff;
 }
 .phone .sort-pill svg {
@@ -671,13 +679,12 @@
   width: 16px;
   height: 16px;
   color: var(--sub);
-  opacity: 0.65;
 }
 .phone .list-footnote {
   text-align: center;
   margin-top: 2px;
   font-size: 12px;
-  opacity: 0.85;
+  color: var(--sub);
 }
 .phone .row span,
 .phone summary strong {
@@ -939,7 +946,6 @@
 }
 .phone .scale-mid {
   color: var(--sub);
-  opacity: 0.7;
 }
 .phone .scale-good {
   color: var(--tone-good);
@@ -1056,8 +1062,9 @@
   color: var(--tone-low-ink);
 }
 .phone .sev-info {
-  background: var(--surface-2);
-  color: var(--sub);
+  background: var(--well);
+  color: var(--ink);
+  border: 1px solid var(--edge);
 }
 .phone .gauge-sub {
   display: block;
@@ -1218,9 +1225,9 @@
 }
 .dark .phone .solid {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, transparent 48%),
-    linear-gradient(180deg, #3b82f6 0%, #2563eb 60%, #1d4ed8 100%);
-  border-color: #1e40af;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, transparent 48%),
+    linear-gradient(180deg, #2563eb 0%, #1d4ed8 58%, #1e3a8a 100%);
+  border-color: #1e3a8a;
   border-bottom-color: #172554;
 }
 .phone .coverage-actions .solid {
@@ -1693,21 +1700,303 @@
 }
 .phone nav.pill-dock [aria-current='page'] {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 55%),
-    linear-gradient(180deg, var(--sea), var(--sea-strong));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 55%),
+    linear-gradient(180deg, #2563eb, #1e3a8a);
   color: #fff;
   font-weight: 700;
-  border: 1px solid var(--sea-deep);
+  border: 1px solid #172554;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
     0 3px 8px rgba(29, 78, 216, 0.32);
 }
 .dark .phone nav.pill-dock [aria-current='page'] {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 55%),
-    linear-gradient(180deg, #3b82f6, #1d4ed8);
-  border-color: #1e3a8a;
+    linear-gradient(180deg, #2563eb, #1e3a8a);
+  border-color: #172554;
   color: #fff;
+}
+
+/* Feature #2: Risk Category Breakdown Hardware Meters */
+.phone .risk-breakdown {
+  margin: 10px 0 6px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+}
+.phone .breakdown-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.phone .breakdown-head strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.phone .breakdown-head span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.phone .breakdown-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phone .breakdown-row {
+  display: grid;
+  grid-template-columns: 78px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+.phone .breakdown-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.phone .breakdown-label svg {
+  color: var(--sea);
+  flex-shrink: 0;
+}
+.phone .meter-well {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+.phone .meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.phone .meter-good {
+  background: linear-gradient(90deg, #16a34a, #22c55e);
+}
+.phone .meter-warn {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+.phone .meter-bad {
+  background: linear-gradient(90deg, #dc2626, #ef4444);
+}
+.phone .breakdown-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.phone .breakdown-val strong {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.phone .breakdown-val .bv-good { color: var(--tone-good); }
+.phone .breakdown-val .bv-warn { color: var(--tone-warn); }
+.phone .breakdown-val .bv-bad { color: var(--tone-bad); }
+.phone .breakdown-val small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+/* Feature #3: Share Security Report Card Trigger & Modal */
+.phone .share-trigger {
+  margin: 0 0 14px;
+  gap: 8px;
+}
+.phone .share-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(9, 13, 22, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.phone .share-modal {
+  width: min(100%, 390px);
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 22px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(180deg, var(--surface-top), var(--surface-bot));
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.phone .share-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.phone .share-modal-head strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.phone .share-card-img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+.phone .share-note {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sea);
+}
+.phone .share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phone .share-actions .solid {
+  margin: 0;
+}
+.phone .share-sub-actions {
+  margin: 0;
+}
+.phone .share-sub-actions button {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* Feature #4: Device Privacy Cockpit */
+.phone .cockpit-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.phone .cockpit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.phone .cockpit-kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: var(--brass);
+}
+.phone .cockpit-head strong {
+  font-size: 15.5px;
+  color: var(--ink);
+}
+.phone .cockpit-avg {
+  min-width: 72px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  text-align: center;
+  box-shadow: var(--shadow-well);
+}
+.phone .cockpit-avg.tone-idle {
+  background: var(--well);
+  color: var(--ink);
+}
+.phone .cockpit-avg strong {
+  display: block;
+  font-size: 20px;
+  line-height: 1.05;
+  font-weight: 800;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.phone .cockpit-avg small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: inherit;
+  opacity: 0.9;
+}
+.phone .cockpit-riskiest {
+  width: 100%;
+  justify-content: space-between;
+  padding: 9px 12px;
+  min-height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.phone .cockpit-riskiest span {
+  font-weight: 600;
+  color: var(--sub);
+}
+.phone .cockpit-riskiest strong {
+  color: var(--tone-bad-ink);
+  font-size: 12.5px;
+}
+.dark .phone .cockpit-riskiest strong {
+  color: #fca5a5;
+}
+.phone .cockpit-perms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+.phone .cockpit-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--sub);
+  font-size: 11px;
+  font-weight: 600;
+}
+.phone .cockpit-chip.has-grant {
+  background: var(--tone-warn-bg);
+  border-color: rgba(194, 106, 27, 0.35);
+  color: var(--tone-warn-ink);
+}
+.phone .cockpit-chip svg {
+  color: currentColor;
+}
+.phone .cockpit-chip strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.phone .row span.size-chip.report-score {
+  box-shadow: none;
+  border-color: transparent;
+}
+.phone .row span.size-chip.report-score.tone-good {
+  background: var(--tone-good-bg);
+  color: var(--tone-good-ink);
+}
+.phone .row span.size-chip.report-score.tone-warn {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+.phone .row span.size-chip.report-score.tone-bad {
+  background: var(--tone-bad-bg);
+  color: var(--tone-bad-ink);
 }
 
 /* 3-Second Skeuomorphic Hardware Splash Screen */

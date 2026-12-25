@@ -32,6 +32,7 @@ import {
   ScanLine,
   X,
   Settings,
+  Share2,
   Sun,
   Moon,
   KeyRound,
@@ -68,11 +69,19 @@ import './phone.css'
 import { EngineCoverage } from './Concerns'
 import { Assistant } from './components/Assistant'
 import { SplashScreen } from './components/SplashScreen'
+import { PrivacyCockpit, ShareCardModal } from './components/ShareCardModal'
+import { buildShareSummaryText, renderShareCardDataUrl } from './lib/shareCard'
 
 const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
 
 type SortMode = 'name' | 'asc' | 'desc'
-type RecordItem = (Review | Snapshot) & { scanId?: string; icon?: string }
+type RecordItem = (Review | Snapshot) & {
+  scanId?: string
+  icon?: string
+  lastScore?: number
+  lastGrade?: string | null
+  lastRisk?: string | null
+}
 const key = 'appcheck.device.v1'
 function saved(): RecordItem[] {
   try {
@@ -183,6 +192,7 @@ function Result({
   prior,
   refresh,
   onScanLinked,
+  onSaveScore,
   busy,
 }: {
   d: RecordItem
@@ -190,9 +200,23 @@ function Result({
   prior?: RecordItem
   refresh: () => void
   onScanLinked: (scanId: string) => void
+  onSaveScore: (score: number, grade: string | null, riskLevel: string | null) => void
   busy: boolean
 }) {
   const [scanReady, setScanReady] = useState(false)
+  const [scanFindings, setScanFindings] = useState<import('./lib/api').Finding[]>([])
+  const [scanSummary, setScanSummary] = useState<{
+    score: number | null
+    grade: string | null
+    riskLevel: string | null
+    counts: Record<string, number>
+  } | null>(null)
+  const [sharePreview, setSharePreview] = useState<{
+    dataUrl: string
+    summaryText: string
+    filename: string
+  } | null>(null)
+  const [sharing, setSharing] = useState(false)
   const installed = d.mode === 'installed'
   const rows = areas
     .map(([label, Icon, keys, tip]) => ({ label, Icon, tip, ...status(d, keys) }))
@@ -201,6 +225,55 @@ function Result({
         Number(!!b.grants.length) - Number(!!a.grants.length) ||
         Number(!!b.names.length) - Number(!!a.names.length),
     )
+  const grantedAreas = rows.filter((r) => r.grants.length > 0).length
+
+  const handleScanData = useCallback(
+    (payload: {
+      score: number | null
+      grade: string | null
+      riskLevel: string | null
+      counts: Record<string, number>
+      findings: import('./lib/api').Finding[]
+    }) => {
+      setScanFindings(payload.findings)
+      setScanSummary({
+        score: payload.score,
+        grade: payload.grade,
+        riskLevel: payload.riskLevel,
+        counts: payload.counts,
+      })
+      if (typeof payload.score === 'number') {
+        onSaveScore(payload.score, payload.grade, payload.riskLevel)
+      }
+    },
+    [onSaveScore],
+  )
+
+  async function openShareCard() {
+    if (sharing) return
+    setSharing(true)
+    try {
+      const input = {
+        appName: d.name,
+        pkg: d.pkg,
+        version: d.version || d.code,
+        appIcon,
+        score: scanSummary?.score ?? d.lastScore ?? null,
+        grade: scanSummary?.grade ?? d.lastGrade ?? null,
+        riskLevel: scanSummary?.riskLevel ?? d.lastRisk ?? null,
+        counts: scanSummary?.counts,
+        findings: scanFindings,
+        grantedCount: installed ? grantedAreas : undefined,
+        timestamp: d.time,
+      }
+      const dataUrl = await renderShareCardDataUrl(input)
+      const summaryText = buildShareSummaryText(input)
+      const safePkg = d.pkg.replace(/[^a-zA-Z0-9._-]/g, '_')
+      setSharePreview({ dataUrl, summaryText, filename: `appcheck-${safePkg}.png` })
+    } finally {
+      setSharing(false)
+    }
+  }
   return (
     <>
       <section className="night hero-app anim-rise">
@@ -238,7 +311,25 @@ function Result({
         initialScanId={d.scanId}
         onScanLinked={onScanLinked}
         onScanReadyChange={setScanReady}
+        onScanData={handleScanData}
       />
+      <button
+        type="button"
+        className="outline-btn share-trigger"
+        disabled={sharing}
+        onClick={() => void openShareCard()}
+      >
+        <Share2 size={16} />
+        {sharing ? 'Generating card…' : 'Share security card'}
+      </button>
+      {sharePreview ? (
+        <ShareCardModal
+          dataUrl={sharePreview.dataUrl}
+          summaryText={sharePreview.summaryText}
+          filename={sharePreview.filename}
+          onClose={() => setSharePreview(null)}
+        />
+      ) : null}
       <Assistant
         variant="phone"
         scanId={d.scanId && scanReady ? d.scanId : undefined}
@@ -783,6 +874,16 @@ export function Phone() {
           onScanLinked={(scanId) =>
             persist(items.map((item) => (item.time === d.time ? { ...item, scanId } : item)))
           }
+          onSaveScore={(lastScore, lastGrade, lastRisk) => {
+            if (d.lastScore === lastScore && d.lastGrade === lastGrade && d.lastRisk === lastRisk) {
+              return
+            }
+            persist(
+              items.map((item) =>
+                item.time === d.time ? { ...item, lastScore, lastGrade, lastRisk } : item,
+              ),
+            )
+          }}
           prior={items.find(
             (x) =>
               x.pkg === d.pkg &&
@@ -796,22 +897,44 @@ export function Phone() {
         <>
           <h1>Reports</h1>
           <p className="hint-copy">The latest 30 checks are saved on this phone.</p>
+          <PrivacyCockpit
+            items={items}
+            onOpenReport={(time) => navigate('/reports?local=' + time)}
+          />
           {items.length ? (
             <section className="paper">
               {items.map((x) => (
                 <button
-                  className="row"
+                  className="row app-row"
                   key={x.time}
                   onClick={() => navigate('/reports?local=' + x.time)}
                 >
-                  {x.mode === 'installed' ? <Smartphone /> : <FileBox />}
-                  <span>
+                  {x.icon ? (
+                    <img className="app-icon" src={x.icon} alt="" width="40" height="40" />
+                  ) : x.mode === 'installed' ? (
+                    <Smartphone />
+                  ) : (
+                    <FileBox />
+                  )}
+                  <span className="app-meta">
                     <strong>{x.name}</strong>
                     <small>
                       {x.mode === 'installed' ? 'Permissions' : x.mode + ' APK'} · {stamp(x)}
                     </small>
                   </span>
-                  <ChevronRight />
+                  <span className="app-right">
+                    {typeof x.lastScore === 'number' ? (
+                      <span
+                        className={`size-chip report-score ${
+                          x.lastScore <= 25 ? 'tone-good' : x.lastScore <= 55 ? 'tone-warn' : 'tone-bad'
+                        }`}
+                      >
+                        {x.lastScore}
+                        {x.lastGrade ? ` · ${x.lastGrade}` : ''}
+                      </span>
+                    ) : null}
+                    <ChevronRight className="row-chevron" />
+                  </span>
                 </button>
               ))}
             </section>

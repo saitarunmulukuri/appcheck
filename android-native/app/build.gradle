@@ -39,8 +39,8 @@ android {
         applicationId 'com.payshield.nativeapp'
         minSdk 30
         targetSdk 35
-        versionCode 16
-        versionName '1.0.0'
+        versionCode 17
+        versionName '1.1.0'
         buildConfigField 'String', 'APPCHECK_ORIGIN', '"' + origin + '"'
         buildConfigField 'String', 'APPCHECK_API_ORIGIN', '"' + apiOrigin + '"'
     }
