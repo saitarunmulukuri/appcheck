@@ -32,6 +32,7 @@ services:
     volumes:
       - ollama-data:/root/.ollama
     networks:
+      - edge
       - internal
     deploy:
       resources:
