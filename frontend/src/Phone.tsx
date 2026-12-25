@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ShieldCheck,
   Search,
   ChevronRight,
   ArrowLeft,
+  ArrowUpDown,
+  ArrowUpNarrowWide,
+  ArrowDownWideNarrow,
   RefreshCw,
   FileBox,
   History,
@@ -58,6 +61,7 @@ import {
   type AssistantStatus,
   type HealthStatus,
 } from './lib/api'
+import { formatBytes } from './lib/format'
 import { applyTheme, currentTheme, storeTheme, type Theme } from './lib/theme'
 import { navigate, useRoute } from './lib/router'
 import './phone.css'
@@ -66,6 +70,7 @@ import { Assistant } from './components/Assistant'
 
 const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
 
+type SortMode = 'name' | 'asc' | 'desc'
 type RecordItem = (Review | Snapshot) & { scanId?: string }
 const key = 'appcheck.device.v1'
 function saved(): RecordItem[] {
@@ -217,7 +222,7 @@ function Result({
       />
       {installed ? (
         <>
-          <p>
+          <p className="hint-copy">
             Permission grants show what Android allows, not whether the app used it. To check recent
             use, open Privacy and look for Privacy dashboard where available.
           </p>
@@ -234,7 +239,7 @@ function Result({
           </button>
         </>
       ) : (
-        <p>
+        <p className="hint-copy">
           APK files show permission requests only. Select the installed app to check its grants.
         </p>
       )}
@@ -277,7 +282,7 @@ function Result({
         </section>
       )}
       <h2>Permission details</h2>
-      <p>
+      <p className="hint-copy">
         Tap an area for the exact permissions. File pickers and special access can work without a
         listed grant.
       </p>
@@ -340,7 +345,7 @@ function Result({
           <summary>
             <LockKeyhole />
             <strong>All Android permissions</strong>
-            {d.permissions.length}
+            <span className="count-chip">{d.permissions.length}</span>
             <ChevronRight />
           </summary>
           <div>
@@ -355,6 +360,7 @@ function Result({
     </>
   )
 }
+
 function PhoneSettings({
   theme,
   onToggleTheme,
@@ -416,7 +422,6 @@ function PhoneSettings({
       if (e instanceof ApiError && e.status === 401) {
         setKeyErr('Server rejected this API key (401). Double-check it and try again.')
       } else {
-        // Still allow saving offline if the server is temporarily unreachable.
         storeApiKey(trimmed)
         setHasKey(true)
         setApiKeyDraft('')
@@ -448,16 +453,16 @@ function PhoneSettings({
   return (
     <>
       <h1>Settings</h1>
-      <p>Theme, API key, cloud server URL, USB mode, and AI assistant status.</p>
+      <p className="hint-copy">
+        Appearance, API access key, server URL, USB mode, and AI assistant status.
+      </p>
 
       <section className="paper settings-card">
         <div className="settings-head">
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           <strong>Appearance</strong>
         </div>
-        <p className="settings-sub">
-          Current theme: {theme === 'dark' ? 'Dark' : 'Light'} mode.
-        </p>
+        <p className="settings-sub">Current theme: {theme === 'dark' ? 'Dark' : 'Light'} mode.</p>
         <button type="button" className="outline-btn" onClick={onToggleTheme}>
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           Switch to {theme === 'dark' ? 'light' : 'dark'} theme
@@ -468,7 +473,7 @@ function PhoneSettings({
         <div className="settings-head">
           <KeyRound size={18} />
           <strong>API key</strong>
-          {hasKey ? <em className="yes">Saved</em> : <em className="maybe">Not set</em>}
+          <em className={hasKey ? 'yes' : 'maybe'}>{hasKey ? 'Saved' : 'Not set'}</em>
         </div>
         <p className="settings-sub">
           Shared key from <code>APPCHECK_API_KEY</code> on your server. Sent as X-API-Key.
@@ -484,7 +489,13 @@ function PhoneSettings({
           spellCheck={false}
         />
         <div className="pair" style={{ marginBottom: 0 }}>
-          <button type="button" className="solid" style={{ margin: 0 }} disabled={keyBusy} onClick={() => void saveKey()}>
+          <button
+            type="button"
+            className="solid"
+            style={{ margin: 0 }}
+            disabled={keyBusy}
+            onClick={() => void saveKey()}
+          >
             {keyBusy ? 'Checking…' : 'Save key'}
           </button>
           {hasKey ? (
@@ -493,8 +504,16 @@ function PhoneSettings({
             </button>
           ) : null}
         </div>
-        {keyMsg ? <p className="settings-msg" role="status">{keyMsg}</p> : null}
-        {keyErr ? <p className="assistant-error" role="alert">{keyErr}</p> : null}
+        {keyMsg ? (
+          <p className="settings-msg" role="status">
+            {keyMsg}
+          </p>
+        ) : null}
+        {keyErr ? (
+          <p className="assistant-error" role="alert">
+            {keyErr}
+          </p>
+        ) : null}
       </section>
 
       {android ? (
@@ -523,7 +542,11 @@ function PhoneSettings({
               {usb ? 'Use hosted API' : 'Use USB API'}
             </button>
           </div>
-          {serverErr ? <p className="assistant-error" role="alert">{serverErr}</p> : null}
+          {serverErr ? (
+            <p className="assistant-error" role="alert">
+              {serverErr}
+            </p>
+          ) : null}
         </section>
       ) : null}
 
@@ -560,7 +583,12 @@ function PhoneSettings({
             </div>
           </dl>
         ) : null}
-        <button type="button" className="outline-btn" disabled={checking} onClick={() => void refreshStatus()}>
+        <button
+          type="button"
+          className="outline-btn"
+          disabled={checking}
+          onClick={() => void refreshStatus()}
+        >
           <RefreshCw size={16} className={checking ? 'animate-spin' : ''} />
           {checking ? 'Checking…' : 'Refresh status'}
         </button>
@@ -574,6 +602,7 @@ export function Phone() {
   const [apps, setApps] = useState<InstalledApp[]>([])
   const [items, save] = useState(saved)
   const [search, setSearch] = useState('')
+  const [sortMode, setSortMode] = useState<SortMode>('name')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -584,15 +613,30 @@ export function Phone() {
   const file = path === '/apk'
   const settingsPage = path === '/settings'
   const d = !settingsPage ? items.find((x) => String(x.time) === query.get('local')) : undefined
-  const visible = apps.filter((a) =>
-    (a.label + ' ' + a.package).toLowerCase().includes(search.trim().toLowerCase()),
-  )
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const filtered = apps.filter((a) => (a.label + ' ' + a.package).toLowerCase().includes(q))
+    if (sortMode === 'asc') {
+      return [...filtered].sort((a, b) => (a.sizeBytes ?? 0) - (b.sizeBytes ?? 0))
+    }
+    if (sortMode === 'desc') {
+      return [...filtered].sort((a, b) => (b.sizeBytes ?? 0) - (a.sizeBytes ?? 0))
+    }
+    return filtered
+  }, [apps, search, sortMode])
+
+  function cycleSort() {
+    setSortMode((prev) => (prev === 'name' ? 'asc' : prev === 'asc' ? 'desc' : 'name'))
+  }
+
   function toggleTheme() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
     applyTheme(next)
     storeTheme(next)
   }
+
   async function load() {
     setLoading(true)
     setError('')
@@ -634,45 +678,38 @@ export function Phone() {
       setBusy(false)
     }
   }
+
+  const sortLabel =
+    sortMode === 'asc' ? 'Low → High' : sortMode === 'desc' ? 'High → Low' : 'Size'
+  const SortIcon =
+    sortMode === 'asc'
+      ? ArrowUpNarrowWide
+      : sortMode === 'desc'
+        ? ArrowDownWideNarrow
+        : ArrowUpDown
+
   return (
     <main className="phone">
-      <header>
+      <header className="top-bar">
         {d || settingsPage ? (
           <button
+            className="back-btn"
             aria-label="Go back"
             onClick={() => navigate(settingsPage ? '/' : path, { replace: true })}
           >
             <ArrowLeft />
           </button>
         ) : (
-          <span>
+          <span className="brand-mark">
             <ShieldCheck />
           </span>
         )}
         <strong className="brand-title">AppCheck</strong>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            onClick={toggleTheme}
-          >
-            {theme === 'dark' ? <Sun /> : <Moon />}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Open settings"
-            aria-current={settingsPage ? 'page' : undefined}
-            title="Settings"
-            onClick={() => navigate('/settings')}
-          >
-            <Settings />
-          </button>
-        </div>
+        <span className="brand-tag">Security Inspector</span>
       </header>
-      {error && <p role="alert">{error}</p>}
+
+      {error && <p role="alert" className="alert-line">{error}</p>}
+
       {settingsPage ? (
         <PhoneSettings theme={theme} onToggleTheme={toggleTheme} />
       ) : d ? (
@@ -696,7 +733,7 @@ export function Phone() {
       ) : reports ? (
         <>
           <h1>Reports</h1>
-          <p>The latest 30 checks are saved on this phone.</p>
+          <p className="hint-copy">The latest 30 checks are saved on this phone.</p>
           {items.length ? (
             <section className="paper">
               {items.map((x) => (
@@ -730,7 +767,9 @@ export function Phone() {
       ) : file ? (
         <>
           <h1>Scan an APK</h1>
-          <p>Check an Android installation file without installing or uploading it.</p>
+          <p className="hint-copy">
+            Check an Android installation file without installing or uploading it.
+          </p>
           <section className="paper">
             {[false, true].map((v) => (
               <button
@@ -757,7 +796,7 @@ export function Phone() {
             <FileBox />
             {busy ? 'Reading file…' : 'Choose APK'}
           </button>
-          <p>One standalone .apk file up to 300 MiB.</p>
+          <p className="hint-copy">One standalone .apk file up to 300 MiB.</p>
         </>
       ) : (
         <>
@@ -765,11 +804,11 @@ export function Phone() {
             <div className="orbit">
               <ShieldCheck />
             </div>
-            <small>PRIVACY CHECK</small>
-            <h1>Who has access?</h1>
-            <p>Choose an app to review its permissions on this phone.</p>
+            <small>SECURITY AUDIT</small>
+            <h1>Inspect any app</h1>
+            <p>Review permissions, run 3 static engines, and get guided AI advice.</p>
           </section>
-          <label>
+          <label className="search-box">
             <Search />
             <input
               type="search"
@@ -779,18 +818,38 @@ export function Phone() {
               aria-label="Search apps"
             />
           </label>
-          <div className="line">
+          <div className="line apps-toolbar">
             <h2>
               Installed apps <small>{visible.length}</small>
             </h2>
-            <button aria-label="Refresh apps" disabled={loading || busy} onClick={load}>
-              <RefreshCw className={loading ? 'animate-spin' : ''} />
-            </button>
+            <div className="toolbar-actions">
+              <button
+                type="button"
+                className={`sort-pill ${sortMode !== 'name' ? 'active' : ''}`}
+                aria-label={`Sort apps by size (${sortLabel})`}
+                title="Cycle size sort: Low to High, High to Low, Name"
+                onClick={cycleSort}
+              >
+                <SortIcon size={15} />
+                <span>{sortLabel}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-round"
+                aria-label="Refresh apps"
+                disabled={loading || busy}
+                onClick={load}
+              >
+                <RefreshCw className={loading ? 'animate-spin' : ''} />
+              </button>
+            </div>
           </div>
           {loading ? (
-            <p role="status">Reading your app list…</p>
+            <p role="status" className="hint-copy">
+              Reading your app list…
+            </p>
           ) : !visible.length ? (
-            <p>
+            <p className="hint-copy">
               {search
                 ? 'No matching apps. Try another name.'
                 : 'Android did not return any visible apps.'}
@@ -807,7 +866,10 @@ export function Phone() {
                   {icon(a)}
                   <span>
                     <strong>{a.label}</strong>
-                    <small>{a.package}</small>
+                    <small>
+                      {a.package}
+                      {a.sizeBytes ? ` · ${formatBytes(a.sizeBytes)}` : ''}
+                    </small>
                   </span>
                   <b>Check</b>
                   <ChevronRight />
@@ -815,9 +877,10 @@ export function Phone() {
               ))}
             </section>
           )}
-          <p>Only apps visible to AppCheck are listed.</p>
+          <p className="hint-copy">Only apps visible to AppCheck are listed.</p>
         </>
       )}
+
       {d && (
         <div className="pair">
           {deleting ? (
@@ -857,23 +920,38 @@ export function Phone() {
           )}
         </div>
       )}
-      <nav>
-        {(
-          [
-            ['/', 'Apps', LayoutGrid],
-            ['/apk', 'APK file', FileBox],
-            ['/reports', 'Reports', History],
-          ] as const
-        ).map(([to, title, Icon]) => (
-          <a
-            key={String(to)}
-            href={'#' + to}
-            aria-current={to === (reports ? '/reports' : file ? '/apk' : '/') ? 'page' : undefined}
-          >
-            <Icon />
-            {String(title)}
-          </a>
-        ))}
+
+      <nav className="pill-dock" aria-label="Bottom navigation">
+        <a href="#/" aria-current={!reports && !file && !settingsPage ? 'page' : undefined}>
+          <LayoutGrid />
+          <span>Apps</span>
+        </a>
+        <a href="#/apk" aria-current={file ? 'page' : undefined}>
+          <FileBox />
+          <span>APK</span>
+        </a>
+        <a href="#/reports" aria-current={reports ? 'page' : undefined}>
+          <History />
+          <span>Reports</span>
+        </a>
+        <button
+          type="button"
+          className="dock-action"
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          onClick={toggleTheme}
+        >
+          {theme === 'dark' ? <Sun /> : <Moon />}
+          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
+        <a
+          href="#/settings"
+          aria-label="Open settings"
+          aria-current={settingsPage ? 'page' : undefined}
+        >
+          <Settings />
+          <span>Settings</span>
+        </a>
       </nav>
     </main>
   )

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { ChevronDown, ChevronRight, Settings } from 'lucide-react'
 import {
   ApiError,
   getAllFindings,
@@ -15,6 +15,7 @@ import {
 } from '@/lib/api'
 import { chooseAndroidApk, hasAndroidPickers, stageInstalledAppInfo } from '@/lib/android'
 import { navigate } from '@/lib/router'
+import { ScoreSpeedometer } from '@/components/ScoreSpeedometer'
 
 const DEFAULT_ENGINES = [
   { key: 'mobsf', label: 'MobSF' },
@@ -23,6 +24,8 @@ const DEFAULT_ENGINES = [
 ] as const
 
 const POLL_MS = 2500
+const INITIAL_FINDINGS = 5
+const FINDINGS_STEP = 10
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -41,6 +44,33 @@ function statusLabel(status: string): string {
     default:
       return status
   }
+}
+
+function engineStateClass(status?: string, active?: boolean): string {
+  if (!status) return active ? 'eng-running' : 'eng-idle'
+  switch (status) {
+    case 'COMPLETED':
+      return 'eng-ok'
+    case 'RUNNING':
+      return 'eng-running'
+    case 'PENDING':
+      return 'eng-queued'
+    case 'FAILED':
+      return 'eng-fail'
+    case 'UNAVAILABLE':
+      return 'eng-warn'
+    default:
+      return 'eng-idle'
+  }
+}
+
+function severityClass(sev: string): string {
+  const s = sev.toLowerCase()
+  if (s === 'critical') return 'sev-critical'
+  if (s === 'high') return 'sev-high'
+  if (s === 'medium') return 'sev-medium'
+  if (s === 'low') return 'sev-low'
+  return 'sev-info'
 }
 
 function formatDuration(ms: number | null): string {
@@ -65,6 +95,7 @@ export function EngineCoverage({
   const [engines, setEngines] = useState<ScanEngine[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
+  const [visibleCount, setVisibleCount] = useState(INITIAL_FINDINGS)
   const [scanStatus, setScanStatus] = useState<string>('')
   const [running, setRunning] = useState(false)
   const [uploadPct, setUploadPct] = useState<number | null>(null)
@@ -98,6 +129,7 @@ export function EngineCoverage({
 
   useEffect(() => {
     setScanId(initialScanId ?? null)
+    setVisibleCount(INITIAL_FINDINGS)
     if (!initialScanId) {
       setEngines([])
       setSummary(null)
@@ -183,6 +215,7 @@ export function EngineCoverage({
       setScanId(nextId)
       setSummary(null)
       setFindings([])
+      setVisibleCount(INITIAL_FINDINGS)
       setEngines([])
       setScanStatus('Queued')
       onScanReadyChange?.(false)
@@ -206,28 +239,53 @@ export function EngineCoverage({
   }
 
   const engineMap = new Map(engines.map((e) => [e.engine_name, e]))
-  const headline = summary?.grade
-    ? `Grade ${summary.grade}${summary.score !== null && summary.score !== undefined ? ` · ${summary.score}/100` : ''} · ${summary.risk_level} risk`
-    : scanStatus === 'Queued'
-      ? 'Queued · Waiting for worker…'
+  const isPartial = scanStatus === 'Partial' || summary?.scan_completeness === 'partial'
+  const completenessLabel = isPartial
+    ? `Partial scan · ${summary?.completed_engines ?? 0}/${summary?.total_engines ?? 3} engines`
+    : summary?.completed_engines
+      ? `Complete · ${summary.completed_engines}/${summary.total_engines ?? 3} engines`
+      : undefined
+  const idleHeadline =
+    scanStatus === 'Queued'
+      ? 'Queued · Waiting for analysis worker…'
       : scanStatus && !isTerminal(scanStatus)
         ? `Scanning · ${scanStatus}`
         : scanStatus === 'Failed'
           ? 'Scan failed · Check engine errors below.'
           : 'Unscored · This local check has no engine results.'
 
-  const isPartial = scanStatus === 'Partial' || summary?.scan_completeness === 'partial'
+  const shownFindings = findings.slice(0, visibleCount)
+  const remaining = Math.max(0, findings.length - visibleCount)
+  const nextChunk = Math.min(FINDINGS_STEP, remaining)
 
   return (
     <section className="paper coverage">
-      <h2>Security severity</h2>
-      <p>
-        {headline}
-        {isPartial
-          ? ` (Partial: ${summary?.completed_engines ?? 0}/${summary?.total_engines ?? 3})`
-          : ''}
-      </p>
-      <dl>
+      <div className="coverage-top">
+        <h2>Security score</h2>
+        {summary?.severity_counts ? (
+          <div className="sev-strip">
+            {(['Critical', 'High', 'Medium', 'Low'] as const).map((lvl) => {
+              const count = summary.severity_counts[lvl] ?? 0
+              if (!count) return null
+              return (
+                <span key={lvl} className={`sev-badge ${severityClass(lvl)}`}>
+                  {lvl[0]} {count}
+                </span>
+              )
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      <ScoreSpeedometer
+        score={summary?.score ?? null}
+        grade={summary?.grade ?? null}
+        riskLevel={summary?.risk_level ?? null}
+        completenessLabel={completenessLabel}
+        statusText={idleHeadline}
+      />
+
+      <dl className="engine-list">
         {DEFAULT_ENGINES.map(({ key, label }) => {
           const eng = engineMap.get(key)
           const value = eng
@@ -243,23 +301,27 @@ export function EngineCoverage({
                 ? 'Queued'
                 : 'Running…'
               : 'Not run'
+          const cls = engineStateClass(eng?.status, running && Boolean(scanId))
           return (
-            <div key={key}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
+            <div key={key} className="engine-item">
+              <dt>
+                <span className={`eng-dot ${cls}`} aria-hidden="true" />
+                {label}
+              </dt>
+              <dd className={cls}>{value}</dd>
             </div>
           )
         })}
       </dl>
 
       {splitNotice ? (
-        <p role="note" style={{ marginTop: 8, fontSize: 12 }}>
+        <p role="note" className="note-banner">
           Split app — scanned base APK (manifest &amp; DEX); native/resource splits not included.
         </p>
       ) : null}
 
       {engines.some((e) => e.error_message) ? (
-        <div style={{ marginTop: 8, fontSize: 12 }}>
+        <div className="error-stack">
           {engines
             .filter((e) => e.error_message)
             .map((e) => (
@@ -271,10 +333,8 @@ export function EngineCoverage({
       ) : null}
 
       {error ? (
-        <div style={{ marginTop: 8 }}>
-          <p role="alert" style={{ margin: '0 0 6px', fontSize: 12 }}>
-            {error}
-          </p>
+        <div className="error-box">
+          <p role="alert">{error}</p>
           {needsSettings ? (
             <button
               type="button"
@@ -289,7 +349,7 @@ export function EngineCoverage({
       ) : null}
 
       {canLaunch ? (
-        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="coverage-actions">
           <button
             type="button"
             className="solid"
@@ -314,30 +374,64 @@ export function EngineCoverage({
       ) : null}
 
       {findings.length > 0 ? (
-        <details style={{ marginTop: 12 }} open>
-          <summary>
-            <strong>Findings ({findings.length})</strong>
-          </summary>
-          <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {findings.slice(0, 25).map((f) => (
-              <div key={f.id} className="finding-row">
-                <strong>
-                  [{f.severity}] {f.title}
-                </strong>
-                <p style={{ margin: '2px 0' }}>
-                  {(f.contributing_engines?.length ? f.contributing_engines : [f.source]).join(
-                    ', ',
-                  )}{' '}
-                  · confidence {f.confidence}
-                </p>
-                {f.recommendation ? <p style={{ margin: '2px 0' }}>{f.recommendation}</p> : null}
-              </div>
+        <div className="findings-block">
+          <div className="findings-head">
+            <strong>Findings</strong>
+            <span className="findings-count">
+              {shownFindings.length} of {findings.length}
+            </span>
+          </div>
+          <div className="findings-list">
+            {shownFindings.map((f) => (
+              <details key={f.id} className="finding-card">
+                <summary>
+                  <span className={`sev-badge ${severityClass(f.severity)}`}>{f.severity}</span>
+                  <span className="finding-title">{f.title}</span>
+                  <ChevronRight className="finding-caret" size={16} />
+                </summary>
+                <div className="finding-body">
+                  <p className="finding-meta">
+                    {(f.contributing_engines?.length ? f.contributing_engines : [f.source]).join(
+                      ', ',
+                    )}{' '}
+                    · {f.confidence} confidence
+                    {f.category ? ` · ${f.category}` : ''}
+                  </p>
+                  {f.evidence ? <code>{f.evidence}</code> : null}
+                  {f.recommendation ? <p className="finding-fix">{f.recommendation}</p> : null}
+                </div>
+              </details>
             ))}
           </div>
-        </details>
+          {remaining > 0 || visibleCount > INITIAL_FINDINGS ? (
+            <div className="findings-pager">
+              {remaining > 0 ? (
+                <button
+                  type="button"
+                  className="more-btn"
+                  onClick={() => setVisibleCount((c) => Math.min(findings.length, c + FINDINGS_STEP))}
+                >
+                  <ChevronDown size={16} />
+                  Show {nextChunk} more ({shownFindings.length} of {findings.length})
+                </button>
+              ) : null}
+              {visibleCount > INITIAL_FINDINGS ? (
+                <button
+                  type="button"
+                  className="less-btn"
+                  onClick={() => setVisibleCount(INITIAL_FINDINGS)}
+                >
+                  Show less
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
-      <p>Android permissions are shown separately and have no effect on severity.</p>
+      <p className="coverage-foot">
+        Android permissions are shown separately and have no effect on severity.
+      </p>
     </section>
   )
 }

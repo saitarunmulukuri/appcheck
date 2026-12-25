@@ -22,6 +22,14 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml build bac
 echo "Restarting services (database migrations run automatically on backend startup)..."
 docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
 
+OLLAMA_MODEL_NAME="$(grep '^OLLAMA_MODEL=' .env | cut -d= -f2- || true)"
+OLLAMA_MODEL_NAME="${OLLAMA_MODEL_NAME:-qwen2.5:1.5b}"
+echo "Ensuring Ollama model (${OLLAMA_MODEL_NAME}) is available..."
+if ! docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec -T ollama ollama pull "${OLLAMA_MODEL_NAME}"; then
+  echo "WARNING: Could not pull Ollama model yet. Retry later with:"
+  echo "  docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec -T ollama ollama pull ${OLLAMA_MODEL_NAME}"
+fi
+
 DOMAIN="$(grep '^APPCHECK_DOMAIN=' .env | cut -d= -f2- || true)"
 if [ -n "$DOMAIN" ]; then
   echo "Checking https://${DOMAIN}/health/ready ..."

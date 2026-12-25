@@ -64,6 +64,7 @@ final class InstalledPackages {
             json.put("targetSdk", app.applicationInfo.targetSdkVersion);
             json.put("systemApp", (app.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0);
             json.put("splitApk", isSplit(app.applicationInfo));
+            json.put("sizeBytes", apkSize(app.applicationInfo));
             json.put("icon", ICON_PATH + Uri.encode(app.packageName) + "?updated=" + app.lastUpdateTime);
             if (reason != null) json.put("unavailableReason", reason);
             result.put(json);
@@ -145,6 +146,12 @@ final class InstalledPackages {
 
     private static boolean isSplit(ApplicationInfo app) {
         return app.splitSourceDirs != null && app.splitSourceDirs.length > 0;
+    }
+
+    private static long apkSize(ApplicationInfo app) {
+        if (app.sourceDir == null) return 0L;
+        File base = new File(app.sourceDir);
+        return base.isFile() ? Math.max(0L, base.length()) : 0L;
     }
 
     private static String unavailableReason(ApplicationInfo app) {

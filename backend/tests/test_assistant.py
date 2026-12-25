@@ -16,6 +16,7 @@ def test_ollama_origin_validation() -> None:
         Settings(ollama_origin="http://host.docker.internal:11434").ollama_origin
         == "http://host.docker.internal:11434"
     )
+    assert Settings(ollama_origin="http://ollama:11434").ollama_origin == "http://ollama:11434"
     assert (
         Settings(ollama_origin="https://ollama.example.com/").ollama_origin
         == "https://ollama.example.com"

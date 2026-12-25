@@ -13,6 +13,7 @@ export interface InstalledApp {
   targetSdk: number
   systemApp: boolean
   splitApk?: boolean
+  sizeBytes?: number
   unavailableReason?: string
 }
 

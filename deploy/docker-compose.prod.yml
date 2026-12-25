@@ -19,8 +19,23 @@ services:
     ports: !reset []
     environment:
       ENVIRONMENT: production
-      OLLAMA_ORIGIN: ${OLLAMA_ORIGIN:-http://host.docker.internal:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:3b}
+      OLLAMA_ORIGIN: ${OLLAMA_ORIGIN:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "5m"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - internal
+    deploy:
+      resources:
+        limits:
+          memory: 2560M
 
   worker:
     deploy:
@@ -52,3 +67,5 @@ volumes:
     name: appcheck-caddy-data
   caddy-config:
     name: appcheck-caddy-config
+  ollama-data:
+    name: appcheck-ollama-data

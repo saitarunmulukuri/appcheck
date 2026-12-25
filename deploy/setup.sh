@@ -65,8 +65,11 @@ fi
 echo "Building AppCheck backend & worker image..."
 docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml build backend
 
-echo "Starting PostgreSQL, Redis, MobSF, Backend, Worker, and Caddy (HTTPS)..."
+echo "Starting PostgreSQL, Redis, MobSF, Backend, Worker, Ollama, and Caddy (HTTPS)..."
 docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+
+echo "Pulling lightweight Ollama model (qwen2.5:1.5b) for 24/7 laptop-free AI assistant..."
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec -T ollama ollama pull qwen2.5:1.5b || echo "WARNING: Ollama model pull can be retried later via ./deploy/update.sh"
 
 echo "Waiting for AppCheck readiness..."
 for i in $(seq 1 30); do

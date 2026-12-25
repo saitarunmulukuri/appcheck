@@ -97,10 +97,45 @@ it('shows theme toggle and settings icon in header and hosts API key, server URL
   fireEvent.click(themeBtn)
   expect(document.documentElement.classList.contains('dark')).toBe(true)
 
-  fireEvent.click(screen.getByRole('button', { name: /Open settings/i }))
+  fireEvent.click(screen.getByRole('link', { name: /Open settings/i }))
   expect(await screen.findByText('API key')).toBeInTheDocument()
   expect(screen.getByLabelText('AppCheck API key')).toBeInTheDocument()
   expect(screen.getByLabelText('AppCheck server URL')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Use USB API|Use hosted API/i })).toBeInTheDocument()
   expect(await screen.findByText(/Ollama ready/)).toBeInTheDocument()
+})
+
+it('sorts installed apps from low size to high size and high size to low size', async () => {
+  const channel = {
+    onmessage: null as null | ((e: { data: string }) => void),
+    postMessage: vi.fn((cmd: string) => {
+      if (cmd === 'list-apps') {
+        channel.onmessage?.({
+          data: JSON.stringify({
+            apps: [
+              { package: 'org.big', label: 'BigApp', icon: '/b', sizeBytes: 50 * 1024 * 1024 },
+              { package: 'org.tiny', label: 'TinyApp', icon: '/t', sizeBytes: 2 * 1024 * 1024 },
+              { package: 'org.mid', label: 'MidApp', icon: '/m', sizeBytes: 15 * 1024 * 1024 },
+            ],
+          }),
+        })
+      }
+    }),
+  }
+  vi.stubGlobal('AppCheckAndroid', channel)
+  render(<Phone />)
+  await screen.findByText('TinyApp')
+
+  const sortBtn = screen.getByRole('button', { name: /Sort apps by size/i })
+  fireEvent.click(sortBtn)
+  expect(sortBtn).toHaveTextContent('Low → High')
+  const ascOrder = screen.getAllByRole('button', { name: /Check$/ }).map((el) => el.textContent)
+  expect(ascOrder[0]).toContain('TinyApp')
+  expect(ascOrder[2]).toContain('BigApp')
+
+  fireEvent.click(sortBtn)
+  expect(sortBtn).toHaveTextContent('High → Low')
+  const descOrder = screen.getAllByRole('button', { name: /Check$/ }).map((el) => el.textContent)
+  expect(descOrder[0]).toContain('BigApp')
+  expect(descOrder[2]).toContain('TinyApp')
 })

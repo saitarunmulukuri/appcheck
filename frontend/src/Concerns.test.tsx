@@ -171,8 +171,86 @@ it('runs all 3 engines on an installed package and displays returned results', a
   render(<EngineCoverage pkg="com.example.demo" onScanLinked={onLinked} />)
   fireEvent.click(screen.getByRole('button', { name: 'Run 3-engine scan' }))
 
-  expect(await screen.findByText(/Grade B · 89\/100/)).toBeInTheDocument()
+  expect(await screen.findByText(/Grade B/)).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: /Security score 89 out of 100/i })).toBeInTheDocument()
   expect(screen.getByText(/Debuggable build/)).toBeInTheDocument()
   expect(screen.getAllByText(/Completed/).length).toBeGreaterThanOrEqual(3)
   expect(onLinked).toHaveBeenCalledWith('scan-3e')
+})
+
+it('reveals findings progressively when clicking Show more', async () => {
+  const manyFindings = Array.from({ length: 18 }, (_, i) => ({
+    id: i + 1,
+    scan_id: 'scan-many',
+    title: `Finding item ${i + 1}`,
+    description: '',
+    severity: i % 3 === 0 ? 'High' : i % 3 === 1 ? 'Medium' : 'Low',
+    confidence: 'High',
+    category: 'code',
+    masvs_category: null,
+    evidence: null,
+    file_path: 'Main.java',
+    recommendation: 'Fix it.',
+    verification_status: 'automated',
+    source: 'androguard',
+  }))
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/engines')) {
+        return new Response(
+          JSON.stringify({ scan_id: 'scan-many', scan_status: 'Completed', scan_completeness: 'complete', engines: [] }),
+          { status: 200 },
+        )
+      }
+      if (url.endsWith('/summary')) {
+        return new Response(
+          JSON.stringify({
+            scan_id: 'scan-many',
+            label: 'indicative',
+            risk_level: 'High',
+            score: 40,
+            grade: 'F',
+            severity_counts: { High: 6, Medium: 6, Low: 6 },
+            triggering_findings: [],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/findings')) {
+        return new Response(
+          JSON.stringify({ items: manyFindings, total: 18, page: 1, page_size: 100, severity_counts: {} }),
+          { status: 200 },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          scan_id: 'scan-many',
+          sha256: 'b'.repeat(64),
+          filename: 'many.apk',
+          size_bytes: 10,
+          status: 'Completed',
+          created_at: '2026-12-24T08:00:00Z',
+          updated_at: '2026-12-24T08:00:02Z',
+        }),
+        { status: 200 },
+      )
+    }),
+  )
+
+  render(<EngineCoverage initialScanId="scan-many" />)
+  expect(await screen.findByText('Finding item 5')).toBeInTheDocument()
+  expect(screen.queryByText('Finding item 6')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /Show 10 more \(5 of 18\)/i }))
+  expect(screen.getByText('Finding item 15')).toBeInTheDocument()
+  expect(screen.queryByText('Finding item 16')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /Show 3 more \(15 of 18\)/i }))
+  expect(screen.getByText('Finding item 18')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: /Show less/i }))
+  expect(screen.queryByText('Finding item 6')).toBeNull()
 })

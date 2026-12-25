@@ -6,7 +6,7 @@ from pydantic import AliasChoices, Field, SecretStr, field_validator, model_vali
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _OLLAMA_ORIGIN_RE = re.compile(
-    r"^(http://(127\.0\.0\.1|host\.docker\.internal):11434|https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?)$"
+    r"^(http://(127\.0\.0\.1|host\.docker\.internal|ollama):11434|https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?)$"
 )
 
 
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
         if not _OLLAMA_ORIGIN_RE.fullmatch(cleaned):
             raise ValueError(
                 "OLLAMA_ORIGIN must be http://127.0.0.1:11434, "
-                "http://host.docker.internal:11434, or an https:// origin"
+                "http://host.docker.internal:11434, http://ollama:11434, or an https:// origin"
             )
         return cleaned
 
