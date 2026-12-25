@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle, Sparkles } from 'lucide-react'
 import {
-  askAssistant,
+  askAssistantStream,
   errorMessage,
   getAssistantStatus,
   getStoredApiKey,
@@ -56,11 +56,36 @@ export function Assistant({ scanId, permissions, variant = 'default' }: Assistan
     if (!q || busy) return
     setBusy(true)
     setError('')
+    const id = Date.now()
+    let hasStreamed = false
+    update((prev) => [...prev.slice(-4), { question: q, answer: '', scope: 'Generating…' }])
+    if (!preset) setQuestion('')
     try {
-      const reply = await askAssistant(q, scanId, permissions)
-      update((prev) => [...prev.slice(-4), { question: q, ...reply }])
-      if (!preset) setQuestion('')
+      const reply = await askAssistantStream(q, scanId, permissions, (chunk) => {
+        hasStreamed = true
+        update((prev) =>
+          prev.map((m, i) =>
+            i === prev.length - 1 ? { ...m, answer: m.answer + chunk, scope: 'Writing…' } : m,
+          ),
+        )
+      })
+      update((prev) =>
+        prev.map((m, i) =>
+          i === prev.length - 1
+            ? { question: q, answer: reply.answer, scope: reply.scope }
+            : m,
+        ),
+      )
     } catch (e) {
+      if (!hasStreamed) {
+        update((prev) => prev.slice(0, -1))
+      } else {
+        update((prev) =>
+          prev.map((m, i) =>
+            i === prev.length - 1 ? { ...m, scope: `Stopped (${id % 1000})` } : m,
+          ),
+        )
+      }
       setError(
         errorMessage(
           e,
@@ -124,7 +149,7 @@ export function Assistant({ scanId, permissions, variant = 'default' }: Assistan
       {messages.map((m, index) => (
         <div className={isPhone ? 'assistant-msg' : 'space-y-1.5 border-t border-border pt-3'} key={index}>
           <strong>{m.question}</strong>
-          <p className="whitespace-pre-wrap">{m.answer}</p>
+          <p className="whitespace-pre-wrap">{m.answer || 'Thinking…'}</p>
           <small>AI guidance · {m.scope}</small>
         </div>
       ))}

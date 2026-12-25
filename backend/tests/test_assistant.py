@@ -175,3 +175,39 @@ def test_assistant_returns_grounded_guidance(
     body = res.json()
     assert "CAMERA" in body["answer"]
     assert "CAMERA" in body["scope"]
+
+
+def test_assistant_stream_emits_ndjson_deltas(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_client = httpx.Client
+
+    class StreamTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            body_text = json.loads(request.content.decode("utf-8"))
+            assert body_text["stream"] is True
+            assert body_text["keep_alive"] == "30m"
+            assert body_text["options"]["num_ctx"] == 1024
+            assert "format" not in body_text
+            lines = (
+                json.dumps({"message": {"content": "Check "}, "done": False})
+                + "\n"
+                + json.dumps({"message": {"content": "CAMERA first."}, "done": True})
+                + "\n"
+            )
+            return httpx.Response(200, content=lines.encode("utf-8"))
+
+    monkeypatch.setattr(
+        assistant_route.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=StreamTransport(), **kwargs),
+    )
+    res = client.post(
+        "/api/v1/assistant/stream",
+        json={"question": "What should I check?", "permissions": ["CAMERA"]},
+    )
+    assert res.status_code == 200
+    events = [json.loads(line) for line in res.text.strip().splitlines()]
+    assert "".join(e.get("delta", "") for e in events) == "Check CAMERA first."
+    assert events[-1]["done"] is True
+    assert "CAMERA" in events[-1]["scope"]

@@ -446,8 +446,106 @@ export function askAssistant(question: string, scan_id?: string, permissions?: s
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, scan_id, permissions }),
-    signal: AbortSignal.timeout(185000),
+    signal: AbortSignal.timeout(125000),
   })
+}
+
+export async function askAssistantStream(
+  question: string,
+  scan_id: string | undefined,
+  permissions: string[] | undefined,
+  onDelta: (chunk: string) => void,
+): Promise<{ answer: string; scope: string }> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/v1/assistant/stream`, {
+      method: 'POST',
+      headers: {
+        ...authHeaders(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ question, scan_id, permissions }),
+      signal: AbortSignal.timeout(125000),
+    })
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw networkError()
+  }
+
+  // Fallback for older servers without the streaming endpoint.
+  if (response.status === 404) {
+    const reply = await askAssistant(question, scan_id, permissions)
+    onDelta(reply.answer)
+    return reply
+  }
+  if (!response.ok || !response.body) {
+    const text = await response.text()
+    throw buildApiError(response.status, text)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let answer = ''
+  let scope = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      if (!line.trim()) continue
+      let event: { delta?: string; done?: boolean; scope?: string; error?: string }
+      try {
+        event = JSON.parse(line) as {
+          delta?: string
+          done?: boolean
+          scope?: string
+          error?: string
+        }
+      } catch {
+        continue
+      }
+      if (event.error) {
+        throw new Error(event.error)
+      }
+      if (event.delta) {
+        answer += event.delta
+        onDelta(event.delta)
+      }
+      if (event.done && event.scope) {
+        scope = event.scope
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    try {
+      const event = JSON.parse(buffer) as {
+        delta?: string
+        done?: boolean
+        scope?: string
+        error?: string
+      }
+      if (event.error) throw new Error(event.error)
+      if (event.delta) {
+        answer += event.delta
+        onDelta(event.delta)
+      }
+      if (event.done && event.scope) {
+        scope = event.scope
+      }
+    } catch (err) {
+      if (err instanceof Error && !(err instanceof SyntaxError)) throw err
+    }
+  }
+
+  if (!answer.trim()) {
+    throw new Error('Ollama did not return a usable answer. Please retry.')
+  }
+  return { answer: answer.trim(), scope }
 }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
