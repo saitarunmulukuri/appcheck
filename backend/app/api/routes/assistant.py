@@ -54,7 +54,7 @@ def assistant_status(
     ]
     target = settings.ollama_model
     installed = any(name == target or name.startswith(target + ":") for name in names)
-    if not installed and names:
+    if not installed:
         return {
             "available": True,
             "model": target,
@@ -64,9 +64,48 @@ def assistant_status(
     return {
         "available": True,
         "model": target,
-        "model_installed": installed or not names,
+        "model_installed": True,
         "message": f"Ollama ready ({target}).",
     }
+
+
+def _normalise_ids(raw_ids: object, records: dict[str, Any], is_scan: bool) -> list[str]:
+    if not isinstance(raw_ids, list):
+        return []
+    perm_to_key = (
+        {}
+        if is_scan
+        else {str(val[0]).upper(): k for k, val in records.items() if isinstance(val, list) and val}
+    )
+    matched: list[str] = []
+    seen: set[str] = set()
+    for item in raw_ids:
+        token = str(item).strip().lstrip("#")
+        if token in records and token not in seen:
+            matched.append(token)
+            seen.add(token)
+        elif not is_scan and token.upper() in perm_to_key:
+            key = perm_to_key[token.upper()]
+            if key not in seen:
+                matched.append(key)
+                seen.add(key)
+    return matched
+
+
+def _extract_reply_json(raw_content: str) -> dict[str, Any]:
+    text = raw_content.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:].strip()
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    # Small models occasionally reply in plain text even with format="json".
+    return {"answer": raw_content.strip(), "ids": []}
 
 
 @router.post("/assistant")
@@ -148,21 +187,37 @@ def answer(
                     ],
                 },
             )
+            if response.status_code == 404:
+                raise HTTPException(
+                    503,
+                    f"Model '{settings.ollama_model}' is not downloaded in Ollama yet. "
+                    f"Pull it on the server with: ollama pull {settings.ollama_model}",
+                )
             response.raise_for_status()
-            result = json.loads(response.json()["message"]["content"])
-            ids = result["ids"]
-            if not isinstance(ids, list) or not ids or not all(str(i) in records for i in ids):
-                raise ValueError
-            message = result["answer"]
+            payload = response.json()
+            raw_content = str(payload["message"]["content"])
+            result = _extract_reply_json(raw_content)
+            message = result.get("answer")
             if not isinstance(message, str) or not message.strip():
-                raise ValueError
-            refs = ", ".join(
-                ("#" + str(i) if body.scan_id else str(records[str(i)][0])) for i in ids
-            )
+                raise ValueError("Empty assistant answer")
+            ids = _normalise_ids(result.get("ids"), records, bool(body.scan_id))
+            if ids:
+                refs = ", ".join(("#" + i if body.scan_id else str(records[i][0])) for i in ids)
+                return {
+                    "answer": message.strip(),
+                    "scope": f"{settings.ollama_model} · {scope} · {refs}",
+                }
             return {
                 "answer": message.strip(),
-                "scope": f"{settings.ollama_model} · {scope} · {refs}",
+                "scope": f"{settings.ollama_model} · {scope}",
             }
+    except HTTPException:
+        raise
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            503,
+            "Ollama took too long to respond on this server. Please retry in a moment.",
+        ) from exc
     except httpx.ConnectError as exc:
         raise HTTPException(
             503,
@@ -171,7 +226,7 @@ def answer(
         ) from exc
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
         raise HTTPException(
-            503, "Ollama did not return a usable, referenced answer. Check the model or retry."
+            503, "Ollama did not return a usable answer. Check the model or retry."
         ) from exc
     finally:
         capacity.release()

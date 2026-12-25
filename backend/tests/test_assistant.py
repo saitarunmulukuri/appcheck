@@ -62,6 +62,86 @@ def test_assistant_status_online_and_offline(
     assert offline.status_code == 200
     assert offline.json()["available"] is False
 
+    class EmptyModelsTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"models": []})
+
+    monkeypatch.setattr(
+        assistant_route.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=EmptyModelsTransport(), **kwargs),
+    )
+    empty = client.get("/api/v1/assistant/status")
+    assert empty.status_code == 200
+    assert empty.json()["available"] is True
+    assert empty.json()["model_installed"] is False
+
+
+def test_assistant_handles_missing_model_and_small_model_formatting(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_client = httpx.Client
+
+    class MissingModelTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(404, json={"error": "model not found"})
+
+    monkeypatch.setattr(
+        assistant_route.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=MissingModelTransport(), **kwargs),
+    )
+    missing = client.post(
+        "/api/v1/assistant",
+        json={"question": "Explain?", "permissions": ["CAMERA"]},
+    )
+    assert missing.status_code == 503
+    assert "not downloaded" in missing.json()["detail"].lower()
+
+    class LooseJsonTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "content": json.dumps(
+                            {"answer": "Review camera access in settings.", "ids": ["CAMERA"]}
+                        )
+                    }
+                },
+            )
+
+    monkeypatch.setattr(
+        assistant_route.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=LooseJsonTransport(), **kwargs),
+    )
+    loose = client.post(
+        "/api/v1/assistant",
+        json={"question": "What to review?", "permissions": ["CAMERA"]},
+    )
+    assert loose.status_code == 200
+    assert "CAMERA" in loose.json()["scope"]
+
+    class PlainTextTransport(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={"message": {"content": "Start by reviewing camera permission."}},
+            )
+
+    monkeypatch.setattr(
+        assistant_route.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=PlainTextTransport(), **kwargs),
+    )
+    plain = client.post(
+        "/api/v1/assistant",
+        json={"question": "What to review?", "permissions": ["CAMERA"]},
+    )
+    assert plain.status_code == 200
+    assert "camera permission" in plain.json()["answer"].lower()
+
 
 def test_assistant_returns_grounded_guidance(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
