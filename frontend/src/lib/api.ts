@@ -437,7 +437,7 @@ export interface AssistantStatus {
 
 export function getAssistantStatus() {
   return request<AssistantStatus>('/api/v1/assistant/status', {
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(8000),
   })
 }
 
@@ -446,7 +446,7 @@ export function askAssistant(question: string, scan_id?: string, permissions?: s
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, scan_id, permissions }),
-    signal: AbortSignal.timeout(100000),
+    signal: AbortSignal.timeout(185000),
   })
 }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

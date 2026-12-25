@@ -255,7 +255,7 @@ def test_scoring_excludes_permissions_and_reports_completeness() -> None:
     ]
 
     result = assess_risk(findings, partial_engines)
-    assert result.score == 93  # 100 - (7 * 1.0), permissions and Info ignored
+    assert result.score == 96  # round(100 * exp(-7 / 160)), permissions and Info ignored
     assert result.grade == "A"
     assert result.scan_completeness == "partial"
     assert result.completed_engines == 2
@@ -360,6 +360,51 @@ def test_three_engine_orchestration_and_api_endpoints(
     assert len(graph_body["nodes"]) >= 5
     assert graph_body["has_relationships"] is True
     assert any(edge["relationship_type"] == "shared_code_location" for edge in graph_body["edges"])
+
+
+def test_quark_level3_only_maps_to_info_and_decay_avoids_hard_zero_clamp() -> None:
+    from app.scanners.quark.normaliser import normalise_quark_report
+
+    sample = json.dumps(
+        {
+            "crimes": [
+                {
+                    "rule": "r_lvl3",
+                    "crime": "Two APIs exist somewhere",
+                    "confidence": "60%",
+                    "score": 4,
+                    "label": ["network"],
+                },
+                {
+                    "rule": "r_lvl4",
+                    "crime": "Verified same-method sequence",
+                    "confidence": "80%",
+                    "score": 4,
+                    "label": ["network"],
+                },
+            ]
+        }
+    )
+    items = {f.source_rule_id: f for f in normalise_quark_report(sample)}
+    assert items["r_lvl3"].severity == Severity.INFO
+    assert items["r_lvl4"].severity == Severity.HIGH
+
+    many_mediums = [
+        Finding(
+            scan_id="s",
+            title=f"Med {i}",
+            description="",
+            severity="Medium",
+            confidence="High",
+            category="code",
+            verification_status="automated",
+            source="mobsf",
+            fingerprint=f"fp-m-{i}",
+        )
+        for i in range(30)
+    ]
+    decayed = assess_risk(many_mediums)
+    assert 40 <= (decayed.score or 0) <= 55  # smooth decay instead of hard clamp to 0
 
 
 def test_correlate_findings_handles_no_relationships_state() -> None:

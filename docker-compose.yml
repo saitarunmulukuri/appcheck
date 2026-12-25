@@ -97,6 +97,11 @@ services:
       MOBSF_API_KEY: ${MOBSF_API_KEY:?MOBSF_API_KEY is required}
       MOBSF_API_ONLY: "1"
       MOBSF_ASYNC_ANALYSIS: "0"
+      MOBSF_DOMAIN_MALWARE_SCAN: "0"
+      MOBSF_APKID_ENABLED: "0"
+      MOBSF_DEX2SMALI_ENABLED: "0"
+      MOBSF_JADX_TIMEOUT: "180"
+      MOBSF_SAST_TIMEOUT: "120"
     networks:
       - internal
     healthcheck:

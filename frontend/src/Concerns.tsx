@@ -300,11 +300,12 @@ export function EngineCoverage({
         <details className="score-math">
           <summary>How this score works</summary>
           <p>
-            Starts at <strong>100</strong> (cleanest). Each unique finding subtracts points by
-            severity × confidence: Critical 10, High 7, Medium 4, Low 2 (High 1.0×, Medium 0.75×,
-            Low 0.4×), clamped at 0. Info &amp; permission declarations subtract 0. Grades: A ≥90,
-            B ≥75, C ≥60, D ≥40, F &lt;40. Risk level: High if ≥1 Critical or ≥3 High; Medium if ≥1
-            High or ≥5 Medium; Low otherwise.
+            Uses a smooth decay curve starting at <strong>100</strong> (cleanest):{' '}
+            <code>100 × e^(−penalty / 160)</code>. Each unique finding adds severity × confidence
+            (Critical 10, High 7, Medium 4, Low 2; High 1.0×, Medium 0.75×, Low 0.4×). Info,
+            Level-3-only Quark API pairs, and permissions add 0. Grades: A ≥90, B ≥75, C ≥60, D
+            ≥40, F &lt;40. Risk level: High if ≥1 Critical or ≥3 High (non-Low confidence); Medium
+            if ≥1 High or ≥5 Medium; Low otherwise.
           </p>
         </details>
       ) : null}

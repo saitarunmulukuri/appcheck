@@ -40,8 +40,12 @@ def _map_severity(score: object, confidence: Confidence) -> Severity:
     # Neutral or negative score rules represent benign building-block API combinations.
     if num_score <= 0:
         return Severity.INFO
+    # Level-3-only matches (<80% confidence) only prove both APIs exist somewhere in the APK,
+    # not that they execute in the same method sequence. Keep them visible as Info (0 penalty).
+    if confidence != Confidence.HIGH:
+        return Severity.INFO
     if num_score >= 4.0:
-        return Severity.HIGH if confidence == Confidence.HIGH else Severity.MEDIUM
+        return Severity.HIGH
     if num_score >= 1.5:
         return Severity.MEDIUM
     return Severity.LOW

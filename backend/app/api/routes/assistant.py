@@ -31,7 +31,7 @@ def assistant_status(
 ) -> dict[str, Any]:
     """Report whether the configured Ollama service and model are reachable."""
     try:
-        with httpx.Client(trust_env=False, timeout=2.5) as client:
+        with httpx.Client(trust_env=False, timeout=5.0) as client:
             response = client.get(settings.ollama_origin + "/api/tags")
             response.raise_for_status()
             payload = response.json()
@@ -111,7 +111,7 @@ def answer(
     if not capacity.acquire(blocking=False):
         raise HTTPException(429, "Assistant busy. Try again shortly.")
     try:
-        with httpx.Client(trust_env=False, timeout=90) as client:
+        with httpx.Client(trust_env=False, timeout=180) as client:
             response = client.post(
                 settings.ollama_origin + "/api/chat",
                 json={

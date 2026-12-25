@@ -1,3 +1,4 @@
+import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -7,11 +8,17 @@ from app.models.scan_engine import ScanEngineExecution
 from app.scanners.base import EngineStatus
 
 # Legacy rule-based indicative risk thresholds (kept for backwards compatibility):
-#   High   if there is any Critical finding or 3 or more High findings
-#   Medium if there is any High finding or 5 or more Medium findings
+#   High   if any non-Low-confidence Critical finding or 3+ non-Low-confidence High findings
+#   Medium if any Critical/High finding or 5+ Medium findings
 #   Low    otherwise
 RISK_HIGH_MIN_HIGH = 3
 RISK_MEDIUM_MIN_MEDIUM = 5
+
+# Smooth decay constant for the 0-100 safety score:
+#   score = round(100 * exp(-penalty / SCORE_DECAY_SCALE))
+# Keeps small finding counts responsive while differentiating medium vs severe real apps
+# instead of clamping every Play Store APK straight to 0.
+SCORE_DECAY_SCALE = 160.0
 
 # Deterministic scoring weights and confidence adjustments:
 SEVERITY_WEIGHTS: dict[str, int] = {
@@ -85,13 +92,21 @@ def assess_risk(
 
     counts = Counter(finding.severity for finding in scored_findings)
     conf_counts = Counter(finding.confidence for finding in scored_findings)
+    actionable_high = sum(
+        1 for f in scored_findings if f.severity == "High" and f.confidence != "Low"
+    )
+    actionable_critical = sum(
+        1 for f in scored_findings if f.severity == "Critical" and f.confidence != "Low"
+    )
 
-    if counts["Critical"] >= 1 or counts["High"] >= RISK_HIGH_MIN_HIGH:
+    if actionable_critical >= 1 or actionable_high >= RISK_HIGH_MIN_HIGH:
         risk_level = "High"
         trigger_severities = {"Critical", "High"}
-    elif counts["High"] >= 1 or counts["Medium"] >= RISK_MEDIUM_MIN_MEDIUM:
+    elif (
+        counts["High"] >= 1 or counts["Critical"] >= 1 or counts["Medium"] >= RISK_MEDIUM_MIN_MEDIUM
+    ):
         risk_level = "Medium"
-        trigger_severities = {"High", "Medium"}
+        trigger_severities = {"Critical", "High", "Medium"}
     else:
         risk_level = "Low"
         trigger_severities = set()
@@ -119,7 +134,7 @@ def assess_risk(
             * CONFIDENCE_FACTORS.get(finding.confidence, 0.5)
             for finding in scored_findings
         )
-        score = max(0, round(100.0 - min(100.0, penalty)))
+        score = max(0, min(100, round(100.0 * math.exp(-penalty / SCORE_DECAY_SCALE))))
 
     engine_contrib: Counter[str] = Counter()
     for f in non_permission:
