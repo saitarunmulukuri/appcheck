@@ -6,15 +6,26 @@ export interface ScoreSpeedometerProps {
   riskLevel?: string | null
   completenessLabel?: string
   statusText?: string
+  scoredFindingCount?: number
 }
 
-function scoreTone(score: number | null, grade?: string | null): 'good' | 'warn' | 'orange' | 'bad' | 'idle' {
+function scoreTone(
+  score: number | null,
+  grade?: string | null,
+): 'good' | 'warn' | 'orange' | 'bad' | 'idle' {
   if (score === null) return 'idle'
   const g = (grade ?? '').toUpperCase()
-  if (g === 'A' || g === 'B' || score >= 80) return 'good'
-  if (g === 'C' || score >= 70) return 'warn'
-  if (g === 'D' || score >= 60) return 'orange'
+  if (g === 'A' || g === 'B' || score >= 75) return 'good'
+  if (g === 'C' || score >= 60) return 'warn'
+  if (g === 'D' || score >= 40) return 'orange'
   return 'bad'
+}
+
+function riskTone(riskLevel?: string | null): 'good' | 'warn' | 'bad' {
+  const r = (riskLevel ?? '').toLowerCase()
+  if (r === 'high' || r === 'critical') return 'bad'
+  if (r === 'medium') return 'warn'
+  return 'good'
 }
 
 export function ScoreSpeedometer({
@@ -23,6 +34,7 @@ export function ScoreSpeedometer({
   riskLevel,
   completenessLabel,
   statusText,
+  scoredFindingCount,
 }: ScoreSpeedometerProps) {
   const hasScore = typeof score === 'number' && Number.isFinite(score)
   const target = hasScore ? Math.max(0, Math.min(100, Math.round(score))) : 0
@@ -40,6 +52,7 @@ export function ScoreSpeedometer({
   }, [hasScore, target])
 
   const tone = scoreTone(hasScore ? target : null, grade)
+  const rTone = riskTone(riskLevel)
   const radius = 84
   const arcLen = Math.PI * radius
   const dashOffset = arcLen * (1 - animated / 100)
@@ -63,31 +76,19 @@ export function ScoreSpeedometer({
         aria-hidden={hasScore ? undefined : true}
         aria-label={
           hasScore
-            ? `Security score ${target} out of 100${grade ? `, Grade ${grade}` : ''}`
+            ? `Safety score ${target} out of 100${grade ? `, Grade ${grade}` : ''}`
             : undefined
         }
       >
-        {/* Subtle color zone background arcs */}
-        <path
-          className="gauge-zone gauge-zone-bad"
-          d="M 36 114 A 84 84 0 0 1 94.04 34.11"
-        />
-        <path
-          className="gauge-zone gauge-zone-warn"
-          d="M 94.04 34.11 A 84 84 0 0 1 169.37 46.04"
-        />
-        <path
-          className="gauge-zone gauge-zone-good"
-          d="M 169.37 46.04 A 84 84 0 0 1 204 114"
-        />
+        <path className="gauge-zone gauge-zone-bad" d="M 36 114 A 84 84 0 0 1 94.04 34.11" />
+        <path className="gauge-zone gauge-zone-warn" d="M 94.04 34.11 A 84 84 0 0 1 169.37 46.04" />
+        <path className="gauge-zone gauge-zone-good" d="M 169.37 46.04 A 84 84 0 0 1 204 114" />
 
-        {/* Neutral base rail */}
         <path
           className={`gauge-track ${hasScore ? '' : 'is-empty'}`}
           d="M 36 114 A 84 84 0 0 1 204 114"
         />
 
-        {/* Animated active arc */}
         {hasScore ? (
           <path
             className="gauge-progress"
@@ -97,19 +98,10 @@ export function ScoreSpeedometer({
           />
         ) : null}
 
-        {/* Precision tick marks */}
         {ticks.map((t) => (
-          <line
-            key={t.v}
-            className="gauge-tick"
-            x1={t.x1}
-            y1={t.y1}
-            x2={t.x2}
-            y2={t.y2}
-          />
+          <line key={t.v} className="gauge-tick" x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} />
         ))}
 
-        {/* Animated needle */}
         <g
           className="gauge-needle"
           style={{
@@ -124,6 +116,11 @@ export function ScoreSpeedometer({
         <circle className="gauge-hub-inner" cx="120" cy="114" r="3.5" />
       </svg>
 
+      <div className="gauge-scale" aria-hidden="true">
+        <span className="scale-bad">0 · High risk</span>
+        <span className="scale-good">100 · Safe</span>
+      </div>
+
       <div className="gauge-readout">
         {hasScore ? (
           <>
@@ -134,14 +131,19 @@ export function ScoreSpeedometer({
             <div className="gauge-badges">
               {grade ? <span className={`grade-pill tone-${tone}`}>Grade {grade}</span> : null}
               {riskLevel ? (
-                <span className={`risk-pill tone-${tone}`}>{riskLevel} risk</span>
+                <span className={`risk-pill tone-${rTone}`}>{riskLevel} risk</span>
               ) : null}
             </div>
+            <p className="gauge-legend">
+              {target === 0 && scoredFindingCount
+                ? `Safety score (100 = cleanest) · Clamped at 0 from ${scoredFindingCount} scored findings`
+                : 'Safety score · 100 = cleanest, 0 = most findings'}
+            </p>
             {completenessLabel ? <small className="gauge-sub">{completenessLabel}</small> : null}
           </>
         ) : (
           <p className="gauge-idle-text">
-            {statusText || 'Unscored · Run the 3 engines for a full security score.'}
+            {statusText || 'Unscored · Run the 3 engines for a full safety score.'}
           </p>
         )}
       </div>

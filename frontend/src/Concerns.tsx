@@ -258,14 +258,24 @@ export function EngineCoverage({
   const remaining = Math.max(0, findings.length - visibleCount)
   const nextChunk = Math.min(FINDINGS_STEP, remaining)
 
+  // Always prefer severity_distribution (unique scored findings) so chips match the score math.
+  const chipCounts = summary?.severity_distribution ?? summary?.severity_counts
+  const scoredTotal = chipCounts
+    ? (chipCounts.Critical ?? 0) +
+      (chipCounts.High ?? 0) +
+      (chipCounts.Medium ?? 0) +
+      (chipCounts.Low ?? 0)
+    : undefined
+  const rawEngineTotal = engines.reduce((sum, eng) => sum + (eng.finding_count ?? 0), 0)
+
   return (
     <section className="paper coverage">
       <div className="coverage-top">
-        <h2>Security score</h2>
-        {summary?.severity_counts ? (
+        <h2>Safety score</h2>
+        {chipCounts ? (
           <div className="sev-strip">
-            {(['Critical', 'High', 'Medium', 'Low'] as const).map((lvl) => {
-              const count = summary.severity_counts[lvl] ?? 0
+            {(['Critical', 'High', 'Medium', 'Low', 'Info'] as const).map((lvl) => {
+              const count = chipCounts[lvl] ?? 0
               if (!count) return null
               return (
                 <span key={lvl} className={`sev-badge ${severityClass(lvl)}`}>
@@ -283,7 +293,21 @@ export function EngineCoverage({
         riskLevel={summary?.risk_level ?? null}
         completenessLabel={completenessLabel}
         statusText={idleHeadline}
+        scoredFindingCount={scoredTotal}
       />
+
+      {summary?.score !== null && summary?.score !== undefined ? (
+        <details className="score-math">
+          <summary>How this score works</summary>
+          <p>
+            Starts at <strong>100</strong> (cleanest). Each unique finding subtracts points by
+            severity × confidence: Critical 10, High 7, Medium 4, Low 2 (High 1.0×, Medium 0.75×,
+            Low 0.4×), clamped at 0. Info &amp; permission declarations subtract 0. Grades: A ≥90,
+            B ≥75, C ≥60, D ≥40, F &lt;40. Risk level: High if ≥1 Critical or ≥3 High; Medium if ≥1
+            High or ≥5 Medium; Low otherwise.
+          </p>
+        </details>
+      ) : null}
 
       <dl className="engine-list">
         {DEFAULT_ENGINES.map(({ key, label }) => {
@@ -313,6 +337,14 @@ export function EngineCoverage({
           )
         })}
       </dl>
+
+      {engines.length > 0 && findings.length > 0 && rawEngineTotal > 0 ? (
+        <p className="dedup-note">
+          {rawEngineTotal === findings.length
+            ? `${rawEngineTotal} engine findings · all unique.`
+            : `${rawEngineTotal} raw engine matches → ${findings.length} unique findings after deduplication.`}
+        </p>
+      ) : null}
 
       {splitNotice ? (
         <p role="note" className="note-banner">

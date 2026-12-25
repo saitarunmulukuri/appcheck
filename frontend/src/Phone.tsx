@@ -205,8 +205,18 @@ function Result({
           {installed ? 'INSTALLED APP' : d.mode.toUpperCase() + ' APK SCAN'} · {stamp(d)}
         </small>
         <h1>{d.name}</h1>
-        <p>
-          {d.pkg} · {d.version || d.code}
+        <p className="pkg-line">
+          {d.pkg.split('.').map((part, idx, arr) => (
+            <span key={idx}>
+              {part}
+              {idx < arr.length - 1 ? (
+                <>
+                  .<wbr />
+                </>
+              ) : null}
+            </span>
+          ))}{' '}
+          · {d.version || d.code}
         </p>
       </section>
       <EngineCoverage
