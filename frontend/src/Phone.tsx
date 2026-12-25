@@ -28,6 +28,12 @@ import {
   ArrowUpRight,
   ScanLine,
   X,
+  Settings,
+  Sun,
+  Moon,
+  KeyRound,
+  Server,
+  Sparkles,
 } from 'lucide-react'
 import {
   inspect,
@@ -35,13 +41,30 @@ import {
   readPermissions,
   openPrivacy,
   openPrintDialog,
+  hasAndroidPickers,
+  setAndroidServerOrigin,
+  switchAndroidConnection,
   type Review,
   type Snapshot,
   type InstalledApp,
 } from './lib/android'
+import {
+  ApiError,
+  getAssistantStatus,
+  getHealthStatus,
+  getStoredApiKey,
+  storeApiKey,
+  validateApiKey,
+  type AssistantStatus,
+  type HealthStatus,
+} from './lib/api'
+import { applyTheme, currentTheme, storeTheme, type Theme } from './lib/theme'
 import { navigate, useRoute } from './lib/router'
 import './phone.css'
 import { EngineCoverage } from './Concerns'
+import { Assistant } from './components/Assistant'
+
+const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
 
 type RecordItem = (Review | Snapshot) & { scanId?: string }
 const key = 'appcheck.device.v1'
@@ -161,6 +184,7 @@ function Result({
   onScanLinked: (scanId: string) => void
   busy: boolean
 }) {
+  const [scanReady, setScanReady] = useState(false)
   const installed = d.mode === 'installed'
   const rows = areas
     .map(([label, Icon, keys, tip]) => ({ label, Icon, tip, ...status(d, keys) }))
@@ -184,6 +208,12 @@ function Result({
         pkg={installed ? d.pkg : undefined}
         initialScanId={d.scanId}
         onScanLinked={onScanLinked}
+        onScanReadyChange={setScanReady}
+      />
+      <Assistant
+        variant="phone"
+        scanId={d.scanId && scanReady ? d.scanId : undefined}
+        permissions={d.scanId && scanReady ? undefined : d.permissions}
       />
       {installed ? (
         <>
@@ -325,6 +355,220 @@ function Result({
     </>
   )
 }
+function PhoneSettings({
+  theme,
+  onToggleTheme,
+}: {
+  theme: Theme
+  onToggleTheme: () => void
+}) {
+  const [apiKeyDraft, setApiKeyDraft] = useState('')
+  const [hasKey, setHasKey] = useState(() => Boolean(getStoredApiKey()))
+  const [keyBusy, setKeyBusy] = useState(false)
+  const [keyMsg, setKeyMsg] = useState('')
+  const [keyErr, setKeyErr] = useState('')
+  const [serverDraft, setServerDraft] = useState(() =>
+    typeof window !== 'undefined' ? window.location.origin : '',
+  )
+  const [serverErr, setServerErr] = useState('')
+  const [health, setHealth] = useState<HealthStatus | null>(null)
+  const [aiStatus, setAiStatus] = useState<AssistantStatus | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  const android = hasAndroidPickers()
+  const usb = android && window.location.hostname === '127.0.0.1'
+
+  async function refreshStatus() {
+    setChecking(true)
+    try {
+      const [h, ai] = await Promise.all([
+        getHealthStatus().catch(() => null),
+        getAssistantStatus().catch(() => null),
+      ])
+      setHealth(h)
+      setAiStatus(ai)
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  useEffect(() => {
+    void refreshStatus()
+  }, [])
+
+  async function saveKey() {
+    const trimmed = apiKeyDraft.trim()
+    if (!trimmed) {
+      setKeyErr('Paste your APPCHECK_API_KEY first.')
+      return
+    }
+    setKeyBusy(true)
+    setKeyErr('')
+    setKeyMsg('')
+    try {
+      await validateApiKey(trimmed)
+      storeApiKey(trimmed)
+      setHasKey(true)
+      setApiKeyDraft('')
+      setKeyMsg('API key verified and saved on this phone.')
+      void refreshStatus()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        setKeyErr('Server rejected this API key (401). Double-check it and try again.')
+      } else {
+        // Still allow saving offline if the server is temporarily unreachable.
+        storeApiKey(trimmed)
+        setHasKey(true)
+        setApiKeyDraft('')
+        setKeyMsg('Key saved locally (could not verify while server is unreachable).')
+      }
+    } finally {
+      setKeyBusy(false)
+    }
+  }
+
+  function clearKey() {
+    storeApiKey('')
+    setHasKey(false)
+    setApiKeyDraft('')
+    setKeyErr('')
+    setKeyMsg('API key removed from this phone.')
+  }
+
+  function connectServer() {
+    const cleaned = serverDraft.trim().replace(/\/+$/, '')
+    if (!ORIGIN_PATTERN.test(cleaned)) {
+      setServerErr('Enter a valid HTTPS server URL (e.g. https://tarun-appcheck.duckdns.org).')
+      return
+    }
+    setServerErr('')
+    setAndroidServerOrigin(cleaned)
+  }
+
+  return (
+    <>
+      <h1>Settings</h1>
+      <p>Theme, API key, cloud server URL, USB mode, and AI assistant status.</p>
+
+      <section className="paper settings-card">
+        <div className="settings-head">
+          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          <strong>Appearance</strong>
+        </div>
+        <p className="settings-sub">
+          Current theme: {theme === 'dark' ? 'Dark' : 'Light'} mode.
+        </p>
+        <button type="button" className="outline-btn" onClick={onToggleTheme}>
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          Switch to {theme === 'dark' ? 'light' : 'dark'} theme
+        </button>
+      </section>
+
+      <section className="paper settings-card">
+        <div className="settings-head">
+          <KeyRound size={18} />
+          <strong>API key</strong>
+          {hasKey ? <em className="yes">Saved</em> : <em className="maybe">Not set</em>}
+        </div>
+        <p className="settings-sub">
+          Shared key from <code>APPCHECK_API_KEY</code> on your server. Sent as X-API-Key.
+        </p>
+        <input
+          type="password"
+          className="settings-input"
+          value={apiKeyDraft}
+          onChange={(e) => setApiKeyDraft(e.target.value)}
+          placeholder="Paste APPCHECK_API_KEY"
+          aria-label="AppCheck API key"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <div className="pair" style={{ marginBottom: 0 }}>
+          <button type="button" className="solid" style={{ margin: 0 }} disabled={keyBusy} onClick={() => void saveKey()}>
+            {keyBusy ? 'Checking…' : 'Save key'}
+          </button>
+          {hasKey ? (
+            <button type="button" onClick={clearKey}>
+              Clear key
+            </button>
+          ) : null}
+        </div>
+        {keyMsg ? <p className="settings-msg" role="status">{keyMsg}</p> : null}
+        {keyErr ? <p className="assistant-error" role="alert">{keyErr}</p> : null}
+      </section>
+
+      {android ? (
+        <section className="paper settings-card">
+          <div className="settings-head">
+            <Server size={18} />
+            <strong>Server connection</strong>
+            <em className="maybe">{usb ? 'USB' : 'Cloud'}</em>
+          </div>
+          <p className="settings-sub">
+            Current: <code>{window.location.origin}</code>
+          </p>
+          <input
+            type="url"
+            className="settings-input"
+            value={serverDraft}
+            onChange={(e) => setServerDraft(e.target.value)}
+            placeholder="https://your-appcheck-server"
+            aria-label="AppCheck server URL"
+          />
+          <div className="pair" style={{ marginBottom: 0 }}>
+            <button type="button" className="solid" style={{ margin: 0 }} onClick={connectServer}>
+              Connect URL
+            </button>
+            <button type="button" onClick={() => switchAndroidConnection(!usb)}>
+              {usb ? 'Use hosted API' : 'Use USB API'}
+            </button>
+          </div>
+          {serverErr ? <p className="assistant-error" role="alert">{serverErr}</p> : null}
+        </section>
+      ) : null}
+
+      <section className="paper settings-card">
+        <div className="settings-head">
+          <Sparkles size={18} />
+          <strong>AI Assistant (Ollama)</strong>
+          <em className={aiStatus?.available && aiStatus.model_installed ? 'yes' : 'maybe'}>
+            {aiStatus?.available && aiStatus.model_installed ? 'Ready' : 'Offline'}
+          </em>
+        </div>
+        <p className="settings-sub">
+          {aiStatus
+            ? aiStatus.message
+            : 'Check whether Ollama is reachable from your AppCheck server.'}
+        </p>
+        {health ? (
+          <dl className="settings-dl">
+            <div>
+              <dt>API</dt>
+              <dd>{health.live ? 'Online' : 'Offline'}</dd>
+            </div>
+            <div>
+              <dt>Database</dt>
+              <dd>{health.checks.database ?? 'unknown'}</dd>
+            </div>
+            <div>
+              <dt>Redis queue</dt>
+              <dd>{health.checks.redis ?? 'unknown'}</dd>
+            </div>
+            <div>
+              <dt>MobSF</dt>
+              <dd>{health.checks.mobsf ?? 'unknown'}</dd>
+            </div>
+          </dl>
+        ) : null}
+        <button type="button" className="outline-btn" disabled={checking} onClick={() => void refreshStatus()}>
+          <RefreshCw size={16} className={checking ? 'animate-spin' : ''} />
+          {checking ? 'Checking…' : 'Refresh status'}
+        </button>
+      </section>
+    </>
+  )
+}
+
 export function Phone() {
   const { path, query } = useRoute()
   const [apps, setApps] = useState<InstalledApp[]>([])
@@ -335,12 +579,20 @@ export function Phone() {
   const [error, setError] = useState('')
   const [deep, setDeep] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [theme, setTheme] = useState<Theme>(() => currentTheme())
   const reports = path === '/reports' || path === '/scans'
   const file = path === '/apk'
-  const d = items.find((x) => String(x.time) === query.get('local'))
+  const settingsPage = path === '/settings'
+  const d = !settingsPage ? items.find((x) => String(x.time) === query.get('local')) : undefined
   const visible = apps.filter((a) =>
     (a.label + ' ' + a.package).toLowerCase().includes(search.trim().toLowerCase()),
   )
+  function toggleTheme() {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    applyTheme(next)
+    storeTheme(next)
+  }
   async function load() {
     setLoading(true)
     setError('')
@@ -385,8 +637,11 @@ export function Phone() {
   return (
     <main className="phone">
       <header>
-        {d ? (
-          <button aria-label="Go back" onClick={() => navigate(path, { replace: true })}>
+        {d || settingsPage ? (
+          <button
+            aria-label="Go back"
+            onClick={() => navigate(settingsPage ? '/' : path, { replace: true })}
+          >
             <ArrowLeft />
           </button>
         ) : (
@@ -394,14 +649,33 @@ export function Phone() {
             <ShieldCheck />
           </span>
         )}
-        AppCheck
-        <small>
-          <LockKeyhole size={13} />
-          On device
-        </small>
+        <strong className="brand-title">AppCheck</strong>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun /> : <Moon />}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Open settings"
+            aria-current={settingsPage ? 'page' : undefined}
+            title="Settings"
+            onClick={() => navigate('/settings')}
+          >
+            <Settings />
+          </button>
+        </div>
       </header>
       {error && <p role="alert">{error}</p>}
-      {d ? (
+      {settingsPage ? (
+        <PhoneSettings theme={theme} onToggleTheme={toggleTheme} />
+      ) : d ? (
         <Result
           key={d.time}
           d={d}

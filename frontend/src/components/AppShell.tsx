@@ -333,6 +333,14 @@ export function AppShell({ path, notice, onDismissNotice, children }: AppShellPr
           </div>
           <div className="flex items-center gap-1">
             <ThemeToggle className="h-11 w-11 justify-center" />
+            <a
+              href="#/settings"
+              aria-label="Settings"
+              title="Settings"
+              className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </a>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}

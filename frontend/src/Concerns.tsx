@@ -1,28 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Settings } from 'lucide-react'
 import {
   ApiError,
   getAllFindings,
   getScan,
   getScanEngines,
-  getStoredApiKey,
   getSummary,
   isAnalyzableStatus,
   isTerminal,
-  storeApiKey,
   uploadApk,
   type Finding,
   type ScanEngine,
   type Summary,
 } from '@/lib/api'
-import {
-  chooseAndroidApk,
-  hasAndroidPickers,
-  setAndroidServerOrigin,
-  stageInstalledAppInfo,
-  switchAndroidConnection,
-} from '@/lib/android'
-
-const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
+import { chooseAndroidApk, hasAndroidPickers, stageInstalledAppInfo } from '@/lib/android'
+import { navigate } from '@/lib/router'
 
 const DEFAULT_ENGINES = [
   { key: 'mobsf', label: 'MobSF' },
@@ -60,9 +52,15 @@ export interface EngineCoverageProps {
   pkg?: string
   initialScanId?: string
   onScanLinked?: (scanId: string) => void
+  onScanReadyChange?: (ready: boolean) => void
 }
 
-export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCoverageProps = {}) {
+export function EngineCoverage({
+  pkg,
+  initialScanId,
+  onScanLinked,
+  onScanReadyChange,
+}: EngineCoverageProps = {}) {
   const [scanId, setScanId] = useState<string | null>(initialScanId ?? null)
   const [engines, setEngines] = useState<ScanEngine[]>([])
   const [summary, setSummary] = useState<Summary | null>(null)
@@ -71,32 +69,32 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
   const [running, setRunning] = useState(false)
   const [uploadPct, setUploadPct] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [needsSettings, setNeedsSettings] = useState(false)
   const [splitNotice, setSplitNotice] = useState(false)
-  const [apiKeyDraft, setApiKeyDraft] = useState('')
-  const [showKeyBox, setShowKeyBox] = useState(false)
-  const [showServerBox, setShowServerBox] = useState(false)
-  const [serverDraft, setServerDraft] = useState(() =>
-    typeof window !== 'undefined' ? window.location.origin : '',
-  )
 
   const canLaunch = Boolean(pkg || hasAndroidPickers())
 
-  const loadScanState = useCallback(async (id: string) => {
-    const [scan, engRes] = await Promise.all([getScan(id), getScanEngines(id).catch(() => null)])
-    setScanStatus(scan.status)
-    if (engRes?.engines) {
-      setEngines(engRes.engines)
-    }
-    if (isAnalyzableStatus(scan.status)) {
-      const [sum, findRes] = await Promise.all([
-        getSummary(id).catch(() => null),
-        getAllFindings(id).catch(() => null),
-      ])
-      if (sum) setSummary(sum)
-      if (findRes) setFindings(findRes.items)
-    }
-    return scan.status
-  }, [])
+  const loadScanState = useCallback(
+    async (id: string) => {
+      const [scan, engRes] = await Promise.all([getScan(id), getScanEngines(id).catch(() => null)])
+      setScanStatus(scan.status)
+      const analyzable = isAnalyzableStatus(scan.status)
+      onScanReadyChange?.(analyzable)
+      if (engRes?.engines) {
+        setEngines(engRes.engines)
+      }
+      if (analyzable) {
+        const [sum, findRes] = await Promise.all([
+          getSummary(id).catch(() => null),
+          getAllFindings(id).catch(() => null),
+        ])
+        if (sum) setSummary(sum)
+        if (findRes) setFindings(findRes.items)
+      }
+      return scan.status
+    },
+    [onScanReadyChange],
+  )
 
   useEffect(() => {
     setScanId(initialScanId ?? null)
@@ -106,8 +104,10 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
       setFindings([])
       setScanStatus('')
       setError('')
+      setNeedsSettings(false)
+      onScanReadyChange?.(false)
     }
-  }, [initialScanId])
+  }, [initialScanId, onScanReadyChange])
 
   useEffect(() => {
     if (!scanId) return
@@ -126,6 +126,7 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
       } catch (e) {
         if (!cancelled) {
           setRunning(false)
+          setNeedsSettings(e instanceof ApiError && (e.status === 401 || e.status === 0))
           setError(e instanceof Error ? e.message : 'Could not reach the AppCheck API.')
         }
       }
@@ -140,6 +141,7 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
 
   async function runScan(useFilePicker: boolean) {
     setError('')
+    setNeedsSettings(false)
     setRunning(true)
     try {
       let file: File | null = null
@@ -183,38 +185,24 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
       setFindings([])
       setEngines([])
       setScanStatus('Queued')
+      onScanReadyChange?.(false)
       onScanLinked?.(nextId)
     } catch (e) {
       setRunning(false)
       if (e instanceof ApiError && e.status === 401) {
-        setShowKeyBox(true)
-        setError('Enter the AppCheck API key to run the 3 engines.')
+        setNeedsSettings(true)
+        setError('API key missing or invalid. Add your key in Settings.')
+      } else if (e instanceof ApiError && e.status === 0) {
+        setNeedsSettings(true)
+        setError(e.message)
       } else {
         setError(
           e instanceof Error
             ? e.message
-            : 'Could not start the 3-engine scan. Check that the backend is running.',
+            : 'Could not start the 3-engine scan. Check Settings and try again.',
         )
       }
     }
-  }
-
-  function saveKey() {
-    if (!apiKeyDraft.trim()) return
-    storeApiKey(apiKeyDraft.trim())
-    setApiKeyDraft('')
-    setShowKeyBox(false)
-    setError('')
-  }
-
-  function connectServer() {
-    const cleaned = serverDraft.trim().replace(/\/+$/, '')
-    if (!ORIGIN_PATTERN.test(cleaned)) {
-      setError('Enter an HTTPS server URL (e.g. https://appcheck.example.com).')
-      return
-    }
-    setError('')
-    setAndroidServerOrigin(cleaned)
   }
 
   const engineMap = new Map(engines.map((e) => [e.engine_name, e]))
@@ -229,7 +217,6 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
           : 'Unscored · This local check has no engine results.'
 
   const isPartial = scanStatus === 'Partial' || summary?.scan_completeness === 'partial'
-  const usb = hasAndroidPickers() && window.location.hostname === '127.0.0.1'
 
   return (
     <section className="paper coverage">
@@ -284,46 +271,20 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
       ) : null}
 
       {error ? (
-        <p role="alert" style={{ marginTop: 8, fontSize: 12 }}>
-          {error}
-        </p>
-      ) : null}
-
-      {showKeyBox || (canLaunch && !getStoredApiKey() && error) ? (
-        <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-          <input
-            type="password"
-            value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
-            placeholder="Paste APPCHECK_API_KEY"
-            aria-label="AppCheck API key"
-            style={{ flex: 1, minWidth: 0 }}
-          />
-          <button type="button" onClick={saveKey}>
-            Save key
-          </button>
-        </div>
-      ) : null}
-
-      {showServerBox && hasAndroidPickers() ? (
-        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="url"
-              value={serverDraft}
-              onChange={(e) => setServerDraft(e.target.value)}
-              placeholder="https://your-appcheck-server"
-              aria-label="AppCheck server URL"
-              style={{ flex: 1, minWidth: 0 }}
-            />
-            <button type="button" onClick={connectServer}>
-              Connect
-            </button>
-          </div>
-          <p style={{ margin: 0, fontSize: 11 }}>
-            Current: {window.location.origin}. Paste a hosted HTTPS AppCheck server URL to scan
-            without USB or a laptop.
+        <div style={{ marginTop: 8 }}>
+          <p role="alert" style={{ margin: '0 0 6px', fontSize: 12 }}>
+            {error}
           </p>
+          {needsSettings ? (
+            <button
+              type="button"
+              className="settings-link-btn"
+              onClick={() => navigate('/settings')}
+            >
+              <Settings size={15} />
+              Open Settings
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -341,30 +302,14 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
                 ? 'Running MobSF, Androguard & Quark…'
                 : 'Run 3-engine scan'}
           </button>
-          <div className="pair">
-            <button type="button" disabled={running} onClick={() => void runScan(true)}>
-              Choose standalone .apk
-            </button>
-            {hasAndroidPickers() ? (
-              <button type="button" onClick={() => setShowServerBox((v) => !v)}>
-                {showServerBox ? 'Hide server' : 'Server URL'}
-              </button>
-            ) : (
-              <button type="button" onClick={() => setShowKeyBox((v) => !v)}>
-                {showKeyBox ? 'Hide API key' : 'API key'}
-              </button>
-            )}
-          </div>
-          {hasAndroidPickers() ? (
-            <div className="pair">
-              <button type="button" onClick={() => switchAndroidConnection(!usb)}>
-                {usb ? 'Use hosted API' : 'Use USB API'}
-              </button>
-              <button type="button" onClick={() => setShowKeyBox((v) => !v)}>
-                {showKeyBox ? 'Hide API key' : 'API key'}
-              </button>
-            </div>
-          ) : null}
+          <button
+            type="button"
+            className="outline-btn"
+            disabled={running}
+            onClick={() => void runScan(true)}
+          >
+            Choose standalone .apk
+          </button>
         </div>
       ) : null}
 
@@ -375,14 +320,7 @@ export function EngineCoverage({ pkg, initialScanId, onScanLinked }: EngineCover
           </summary>
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {findings.slice(0, 25).map((f) => (
-              <div
-                key={f.id}
-                style={{
-                  borderTop: '1px solid rgba(0,0,0,0.08)',
-                  paddingTop: 6,
-                  fontSize: 12,
-                }}
-              >
+              <div key={f.id} className="finding-row">
                 <strong>
                   [{f.severity}] {f.title}
                 </strong>

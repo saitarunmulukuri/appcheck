@@ -1,10 +1,16 @@
 .phone {
+  --bg: #f3f7f6;
+  --surface: #ffffff;
   --ink: #112e32;
   --sea: #006b61;
+  --sea-soft: #ccf4e6;
+  --sea-active: #daf6ef;
   --sub: #536c71;
   --edge: #e2ebe9;
+  --chip-bg: #dcebe7;
+  --chip-ink: #275d57;
   min-height: 100dvh;
-  background: #f3f7f6;
+  background: var(--bg);
   color: var(--ink);
   color-scheme: light;
   padding: 0 18px 104px;
@@ -13,6 +19,19 @@
     system-ui,
     sans-serif;
   overflow-wrap: anywhere;
+}
+.dark .phone {
+  --bg: #0c171a;
+  --surface: #132327;
+  --ink: #e8f3f2;
+  --sea: #3dd6b5;
+  --sea-soft: #18423a;
+  --sea-active: #1b3a35;
+  --sub: #9cb6b8;
+  --edge: #243c41;
+  --chip-bg: #1c3538;
+  --chip-ink: #95f2cd;
+  color-scheme: dark;
 }
 .phone header,
 .phone header small,
@@ -53,6 +72,36 @@
   color: var(--sea);
   font-weight: 600;
 }
+.phone .brand-title {
+  font-size: 21px;
+  letter-spacing: -0.8px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.phone .header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.phone .icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 12px;
+  padding: 0;
+  color: var(--ink);
+}
+.phone .icon-btn svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ink);
+}
+.phone .icon-btn[aria-current='page'] {
+  background: var(--sea-soft);
+}
+.phone .icon-btn[aria-current='page'] svg {
+  color: var(--sea);
+}
 .phone h1 {
   font-size: 29px;
   line-height: 1.15;
@@ -68,10 +117,10 @@
 }
 .phone h2 small {
   font-size: 12px;
-  background: #dcebe7;
+  background: var(--chip-bg);
   padding: 2px 8px;
   border-radius: 16px;
-  color: #275d57;
+  color: var(--chip-ink);
 }
 .phone p {
   font-size: 14px;
@@ -135,7 +184,7 @@
 .phone .pair button {
   border-radius: 20px;
   border: 1px solid var(--edge);
-  background: white;
+  background: var(--surface);
   box-shadow: 0 3px 10px #12303205;
 }
 .phone label {
@@ -177,7 +226,7 @@
 }
 .phone button:active,
 .phone summary:active {
-  background: #daf6ef;
+  background: var(--sea-active);
 }
 .phone .paper {
   overflow: hidden;
@@ -296,14 +345,180 @@
   width: 100%;
   min-height: 52px;
   border-radius: 16px;
-  color: white;
-  background: var(--sea);
+  color: #ffffff;
+  background: #006b61;
   justify-content: center;
   font-weight: 650;
   margin: 12px 0;
 }
 .phone .solid svg {
-  color: white;
+  color: #ffffff;
+}
+.dark .phone .solid {
+  background: #14967d;
+}
+.phone .outline-btn,
+.phone .settings-link-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--sea);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 14px;
+}
+.phone .settings-link-btn {
+  width: auto;
+  min-height: 38px;
+  display: inline-flex;
+  margin-bottom: 6px;
+}
+.phone .finding-row {
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+  font-size: 12px;
+}
+.phone .settings-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.phone .settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phone .settings-head strong {
+  flex: 1;
+}
+.phone .settings-head svg {
+  color: var(--sea);
+  flex-shrink: 0;
+}
+.phone .settings-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+.phone .settings-input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+}
+.phone .settings-msg {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sea);
+}
+.phone .settings-dl div {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+  padding: 8px 0;
+  font-size: 13px;
+}
+.phone .settings-dl dd {
+  color: var(--sub);
+}
+.phone .assistant-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.phone .assistant-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.phone .assistant-title {
+  margin: 0;
+  font-size: 17px;
+  gap: 7px;
+}
+.phone .assistant-title svg {
+  color: var(--sea);
+}
+.phone .assistant-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 12px;
+}
+.phone .assistant-pill.ok {
+  background: var(--sea-soft);
+  color: var(--chip-ink);
+}
+.phone .assistant-pill.off {
+  background: var(--chip-bg);
+  color: var(--sub);
+}
+.phone .assistant-note,
+.phone .assistant-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+.phone .assistant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.phone .assistant-chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.phone .assistant-msg {
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+  font-size: 13px;
+}
+.phone .assistant-msg p {
+  margin: 4px 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+.phone .assistant-msg small {
+  font-size: 11px;
+  color: var(--sub);
+}
+.phone .assistant-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phone .assistant-input {
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  resize: vertical;
+}
+.phone .assistant-error {
+  margin: 0;
+  font-size: 12px;
+  color: #b42318;
+}
+.dark .phone .assistant-error {
+  color: #ff9c92;
 }
 .phone .solid:active {
   background: #144d49;
@@ -335,7 +550,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: white;
+  background: var(--surface);
   border-top: 1px solid var(--edge);
   padding: 8px 12px 10px;
   z-index: 3;
@@ -360,7 +575,7 @@
   font-weight: 700;
 }
 .phone nav [aria-current] svg {
-  background: #ccf4e6;
+  background: var(--sea-soft);
 }
 .phone .coverage {
   padding: 0 17px;

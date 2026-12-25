@@ -1,8 +1,13 @@
+import re
 from functools import lru_cache
 from typing import Literal, Self
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_OLLAMA_ORIGIN_RE = re.compile(
+    r"^(http://(127\.0\.0\.1|host\.docker\.internal):11434|https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?)$"
+)
 
 
 class Settings(BaseSettings):
@@ -10,9 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = "AppCheck"
     ollama_model: str = "qwen2.5-coder:3b"
-    ollama_origin: Literal["http://127.0.0.1:11434", "http://host.docker.internal:11434"] = (
-        "http://127.0.0.1:11434"
-    )
+    ollama_origin: str = "http://127.0.0.1:11434"
     environment: Literal["development", "test", "production"] = "development"
     api_v1_prefix: str = "/api/v1"
     cors_origins: str = "http://localhost:5173"
@@ -46,6 +49,18 @@ class Settings(BaseSettings):
     def allowed_origins(self) -> list[str]:
         """The CORS origins, split from the comma-separated setting."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @field_validator("ollama_origin")
+    @classmethod
+    def validate_ollama_origin(cls, value: str) -> str:
+        """Allow local Ollama endpoints or an explicit HTTPS origin (no path/query/userinfo)."""
+        cleaned = value.strip().rstrip("/")
+        if not _OLLAMA_ORIGIN_RE.fullmatch(cleaned):
+            raise ValueError(
+                "OLLAMA_ORIGIN must be http://127.0.0.1:11434, "
+                "http://host.docker.internal:11434, or an https:// origin"
+            )
+        return cleaned
 
     @field_validator("database_url")
     @classmethod

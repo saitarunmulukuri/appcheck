@@ -19,7 +19,8 @@ services:
       QUARK_RULES_DIR: ${QUARK_RULES_DIR:-/opt/quark-rules/rules}
       ENGINE_TIMEOUT_SECONDS: ${ENGINE_TIMEOUT_SECONDS:-300}
       APPCHECK_API_KEY: ${APPCHECK_API_KEY:?APPCHECK_API_KEY is required}
-      OLLAMA_ORIGIN: http://host.docker.internal:11434
+      OLLAMA_ORIGIN: ${OLLAMA_ORIGIN:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:3b}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       MAX_APK_SIZE_BYTES: ${MAX_APK_SIZE_BYTES:-314572800}
       MAX_ZIP_ENTRIES: ${MAX_ZIP_ENTRIES:-20000}

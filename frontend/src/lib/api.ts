@@ -428,6 +428,19 @@ function networkError(): ApiError {
   )
 }
 
+export interface AssistantStatus {
+  available: boolean
+  model: string
+  model_installed: boolean
+  message: string
+}
+
+export function getAssistantStatus() {
+  return request<AssistantStatus>('/api/v1/assistant/status', {
+    signal: AbortSignal.timeout(5000),
+  })
+}
+
 export function askAssistant(question: string, scan_id?: string, permissions?: string[]) {
   return request<{ answer: string; scope: string }>('/api/v1/assistant', {
     method: 'POST',
