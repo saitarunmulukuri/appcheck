@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ShieldCheck,
   Search,
@@ -67,6 +67,7 @@ import { navigate, useRoute } from './lib/router'
 import './phone.css'
 import { EngineCoverage } from './Concerns'
 import { Assistant } from './components/Assistant'
+import { SplashScreen } from './components/SplashScreen'
 
 const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
 
@@ -632,6 +633,8 @@ export function Phone() {
   const [deep, setDeep] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [theme, setTheme] = useState<Theme>(() => currentTheme())
+  const [showSplash, setShowSplash] = useState(true)
+  const dismissSplash = useCallback(() => setShowSplash(false), [])
   const reports = path === '/reports' || path === '/scans'
   const file = path === '/apk'
   const settingsPage = path === '/settings'
@@ -728,6 +731,7 @@ export function Phone() {
 
   return (
     <main className="phone">
+      {showSplash ? <SplashScreen onDone={dismissSplash} durationMs={3000} /> : null}
       <header className={`top-bar ${d ? 'is-app' : ''}`}>
         {d || settingsPage ? (
           <button
