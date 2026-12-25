@@ -269,9 +269,9 @@ export function EngineCoverage({
   const rawEngineTotal = engines.reduce((sum, eng) => sum + (eng.finding_count ?? 0), 0)
 
   return (
-    <section className="paper coverage">
+    <section className="paper coverage anim-rise">
       <div className="coverage-top">
-        <h2>Safety score</h2>
+        <h2>Risk score</h2>
         {chipCounts ? (
           <div className="sev-strip">
             {(['Critical', 'High', 'Medium', 'Low', 'Info'] as const).map((lvl) => {
@@ -294,17 +294,18 @@ export function EngineCoverage({
         completenessLabel={completenessLabel}
         statusText={idleHeadline}
         scoredFindingCount={scoredTotal}
+        scanning={running && Boolean(scanId)}
       />
 
       {summary?.score !== null && summary?.score !== undefined ? (
         <details className="score-math">
           <summary>How this score works</summary>
           <p>
-            Uses a smooth decay curve starting at <strong>100</strong> (cleanest):{' '}
-            <code>100 × e^(−penalty / 160)</code>. Each unique finding adds severity × confidence
-            (Critical 10, High 7, Medium 4, Low 2; High 1.0×, Medium 0.75×, Low 0.4×). Info,
-            Level-3-only Quark API pairs, and permissions add 0. Grades: A ≥90, B ≥75, C ≥60, D
-            ≥40, F &lt;40. Risk level: High if ≥1 Critical or ≥3 High (non-Low confidence); Medium
+            Risk score goes from <strong>0 (safest)</strong> to <strong>100 (highest risk)</strong>:{' '}
+            <code>100 × (1 − e^(−penalty / 160))</code>. Each unique finding adds severity ×
+            confidence (Critical 10, High 7, Medium 4, Low 2; High 1.0×, Medium 0.75×, Low 0.4×).
+            Info, Level-3-only Quark API pairs, and permissions add 0. Grades: A ≤10, B ≤25, C ≤40,
+            D ≤60, F &gt;60. Risk level: High if ≥1 Critical or ≥3 High (non-Low confidence); Medium
             if ≥1 High or ≥5 Medium; Low otherwise.
           </p>
         </details>
@@ -415,8 +416,12 @@ export function EngineCoverage({
             </span>
           </div>
           <div className="findings-list">
-            {shownFindings.map((f) => (
-              <details key={f.id} className="finding-card">
+            {shownFindings.map((f, idx) => (
+              <details
+                key={f.id}
+                className={`finding-card ${severityClass(f.severity)}-accent anim-item`}
+                style={{ animationDelay: `${Math.min(idx % FINDINGS_STEP, 8) * 35}ms` }}
+              >
                 <summary>
                   <span className={`sev-badge ${severityClass(f.severity)}`}>{f.severity}</span>
                   <span className="finding-title">{f.title}</span>

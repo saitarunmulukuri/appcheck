@@ -255,7 +255,7 @@ def test_scoring_excludes_permissions_and_reports_completeness() -> None:
     ]
 
     result = assess_risk(findings, partial_engines)
-    assert result.score == 96  # round(100 * exp(-7 / 160)), permissions and Info ignored
+    assert result.score == 4  # round(100 * (1 - exp(-7 / 160))), 0=safest, 100=highest risk
     assert result.grade == "A"
     assert result.scan_completeness == "partial"
     assert result.completed_engines == 2
@@ -404,7 +404,9 @@ def test_quark_level3_only_maps_to_info_and_decay_avoids_hard_zero_clamp() -> No
         for i in range(30)
     ]
     decayed = assess_risk(many_mediums)
-    assert 40 <= (decayed.score or 0) <= 55  # smooth decay instead of hard clamp to 0
+    assert 45 <= (decayed.score or 0) <= 60  # smooth 0=safe..100=risk curve instead of hard 100
+    assert assess_risk([]).score == 0
+    assert assess_risk([]).grade == "A"
 
 
 def test_correlate_findings_handles_no_relationships_state() -> None:

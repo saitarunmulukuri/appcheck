@@ -261,7 +261,7 @@ describe('Three-engine frontend components', () => {
     expect(
       await screen.findByText(/Partial multi-engine scan \(2 of 3 engines completed\)/),
     ).toBeInTheDocument()
-    expect(screen.getByText('Grade B · 89/100')).toBeInTheDocument()
+    expect(screen.getByText('Grade B · Risk 89/100')).toBeInTheDocument()
     expect(screen.getByText('Quark Engine')).toBeInTheDocument()
     expect(screen.getByText('android.permission.CAMERA')).toBeInTheDocument()
   })

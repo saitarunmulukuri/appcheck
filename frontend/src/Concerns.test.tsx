@@ -172,9 +172,9 @@ it('runs all 3 engines on an installed package and displays returned results', a
   fireEvent.click(screen.getByRole('button', { name: 'Run 3-engine scan' }))
 
   expect(await screen.findByText(/Grade B/)).toBeInTheDocument()
-  expect(screen.getByRole('img', { name: /Safety score 89 out of 100/i })).toBeInTheDocument()
-  expect(screen.getByText(/0 · High risk/)).toBeInTheDocument()
-  expect(screen.getByText(/100 · Safe/)).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: /Risk score 89 out of 100/i })).toBeInTheDocument()
+  expect(screen.getByText(/0 · Safe/)).toBeInTheDocument()
+  expect(screen.getByText(/100 · High risk/)).toBeInTheDocument()
   expect(screen.getByText(/2 raw engine matches → 1 unique findings/i)).toBeInTheDocument()
   expect(screen.getByText(/Debuggable build/)).toBeInTheDocument()
   expect(screen.getAllByText(/Completed/).length).toBeGreaterThanOrEqual(3)

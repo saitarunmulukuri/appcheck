@@ -496,7 +496,7 @@ export function ScanDetailPage({ scanId }: { scanId: string }) {
                           <span className="badge border-primary bg-primary px-2.5 py-1 font-mono text-[13px] font-bold text-primary-foreground">
                             Grade {summary.grade}
                             {summary.score !== null && summary.score !== undefined
-                              ? ` · ${summary.score}/100`
+                              ? ` · Risk ${summary.score}/100`
                               : ''}
                           </span>
                         ) : null}

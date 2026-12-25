@@ -14,10 +14,9 @@ from app.scanners.base import EngineStatus
 RISK_HIGH_MIN_HIGH = 3
 RISK_MEDIUM_MIN_MEDIUM = 5
 
-# Smooth decay constant for the 0-100 safety score:
-#   score = round(100 * exp(-penalty / SCORE_DECAY_SCALE))
-# Keeps small finding counts responsive while differentiating medium vs severe real apps
-# instead of clamping every Play Store APK straight to 0.
+# Smooth asymptotic 0-100 risk score (0 = safest / no findings, 100 = highest risk):
+#   risk_score = round(100 * (1 - exp(-penalty / SCORE_DECAY_SCALE)))
+# Keeps small finding counts responsive while differentiating moderate vs severe real apps.
 SCORE_DECAY_SCALE = 160.0
 
 # Deterministic scoring weights and confidence adjustments:
@@ -37,16 +36,16 @@ CONFIDENCE_FACTORS: dict[str, float] = {
 
 
 def grade_for_score(score: int | None) -> str | None:
-    """Convert numeric security score (0-100) into letter grade A-F."""
+    """Convert numeric risk score (0=safest, 100=highest risk) into letter grade A-F."""
     if score is None:
         return None
-    if score >= 90:
+    if score <= 10:
         return "A"
-    if score >= 75:
+    if score <= 25:
         return "B"
-    if score >= 60:
+    if score <= 40:
         return "C"
-    if score >= 40:
+    if score <= 60:
         return "D"
     return "F"
 
@@ -134,7 +133,7 @@ def assess_risk(
             * CONFIDENCE_FACTORS.get(finding.confidence, 0.5)
             for finding in scored_findings
         )
-        score = max(0, min(100, round(100.0 * math.exp(-penalty / SCORE_DECAY_SCALE))))
+        score = max(0, min(100, round(100.0 * (1.0 - math.exp(-penalty / SCORE_DECAY_SCALE)))))
 
     engine_contrib: Counter[str] = Counter()
     for f in non_permission:

@@ -71,7 +71,7 @@ import { Assistant } from './components/Assistant'
 const ORIGIN_PATTERN = /^(https:\/\/[a-zA-Z0-9.-]+(?::[0-9]+)?|http:\/\/127\.0\.0\.1:[0-9]+)$/
 
 type SortMode = 'name' | 'asc' | 'desc'
-type RecordItem = (Review | Snapshot) & { scanId?: string }
+type RecordItem = (Review | Snapshot) & { scanId?: string; icon?: string }
 const key = 'appcheck.device.v1'
 function saved(): RecordItem[] {
   try {
@@ -178,12 +178,14 @@ function status(d: RecordItem, keys: string) {
 }
 function Result({
   d,
+  appIcon,
   prior,
   refresh,
   onScanLinked,
   busy,
 }: {
   d: RecordItem
+  appIcon?: string
   prior?: RecordItem
   refresh: () => void
   onScanLinked: (scanId: string) => void
@@ -200,24 +202,35 @@ function Result({
     )
   return (
     <>
-      <section className="night">
-        <small>
-          {installed ? 'INSTALLED APP' : d.mode.toUpperCase() + ' APK SCAN'} · {stamp(d)}
-        </small>
-        <h1>{d.name}</h1>
-        <p className="pkg-line">
-          {d.pkg.split('.').map((part, idx, arr) => (
-            <span key={idx}>
-              {part}
-              {idx < arr.length - 1 ? (
-                <>
-                  .<wbr />
-                </>
-              ) : null}
+      <section className="night hero-app anim-rise">
+        <div className="hero-top">
+          {appIcon ? (
+            <img className="hero-icon" src={appIcon} alt="" width="56" height="56" />
+          ) : (
+            <span className="hero-icon-fallback" aria-hidden="true">
+              <FileBox size={26} />
             </span>
-          ))}{' '}
-          · {d.version || d.code}
-        </p>
+          )}
+          <div className="hero-meta">
+            <small>
+              {installed ? 'INSTALLED APP' : d.mode.toUpperCase() + ' APK SCAN'} · {stamp(d)}
+            </small>
+            <h1>{d.name}</h1>
+            <p className="pkg-line">
+              {d.pkg.split('.').map((part, idx, arr) => (
+                <span key={idx}>
+                  {part}
+                  {idx < arr.length - 1 ? (
+                    <>
+                      .<wbr />
+                    </>
+                  ) : null}
+                </span>
+              ))}{' '}
+              · {d.version || d.code}
+            </p>
+          </div>
+        </div>
       </section>
       <EngineCoverage
         pkg={installed ? d.pkg : undefined}
@@ -670,7 +683,16 @@ export function Phone() {
     try {
       localStorage.setItem(key, JSON.stringify(next))
     } catch {
-      setError('Could not save changes to phone storage.')
+      try {
+        // Fallback: drop cached data-URL icons if storage quota is full.
+        const stripped = next.map(({ icon: _unused, ...rest }) => {
+          void _unused
+          return rest
+        })
+        localStorage.setItem(key, JSON.stringify(stripped))
+      } catch {
+        setError('Could not save changes to phone storage.')
+      }
     }
   }
   async function scan(pkg?: string) {
@@ -679,7 +701,9 @@ export function Phone() {
     try {
       const result = pkg ? await readPermissions(pkg) : await inspect(deep ? 'deep' : 'quick')
       if (result) {
-        persist([result, ...items].slice(0, 30))
+        const matchedIcon = pkg ? apps.find((a) => a.package === pkg)?.icon : undefined
+        const entry: RecordItem = matchedIcon ? { ...result, icon: matchedIcon } : result
+        persist([entry, ...items].slice(0, 30))
         navigate(path + '?local=' + result.time, { replace: !!d })
       }
     } catch (e) {
@@ -688,6 +712,10 @@ export function Phone() {
       setBusy(false)
     }
   }
+
+  const selectedIcon = d
+    ? d.icon ?? apps.find((a) => a.package === d.pkg)?.icon
+    : undefined
 
   const sortLabel =
     sortMode === 'asc' ? 'Low → High' : sortMode === 'desc' ? 'High → Low' : 'Size'
@@ -700,7 +728,7 @@ export function Phone() {
 
   return (
     <main className="phone">
-      <header className="top-bar">
+      <header className={`top-bar ${d ? 'is-app' : ''}`}>
         {d || settingsPage ? (
           <button
             className="back-btn"
@@ -714,8 +742,33 @@ export function Phone() {
             <ShieldCheck />
           </span>
         )}
-        <strong className="brand-title">AppCheck</strong>
-        <span className="brand-tag">Security Inspector</span>
+        {d ? (
+          <div className="header-app">
+            {selectedIcon ? (
+              <img className="header-app-icon" src={selectedIcon} alt="" width="34" height="34" />
+            ) : (
+              <span className="header-app-fallback" aria-hidden="true">
+                <FileBox size={18} />
+              </span>
+            )}
+            <div className="header-app-text">
+              <strong className="brand-title">{d.name}</strong>
+              <small className="header-app-sub">
+                {d.version ? `v${d.version}` : d.mode === 'installed' ? 'Installed' : 'APK file'}
+              </small>
+            </div>
+          </div>
+        ) : (
+          <>
+            <strong className="brand-title">
+              {settingsPage ? 'Settings' : file ? 'APK File' : reports ? 'Reports' : 'AppCheck'}
+            </strong>
+            <span className="brand-tag">
+              <span className="brand-dot" aria-hidden="true" />
+              AppCheck
+            </span>
+          </>
+        )}
       </header>
 
       {error && <p role="alert" className="alert-line">{error}</p>}
@@ -726,6 +779,7 @@ export function Phone() {
         <Result
           key={d.time}
           d={d}
+          appIcon={selectedIcon}
           busy={busy}
           refresh={() => scan(d.pkg)}
           onScanLinked={(scanId) =>
@@ -865,10 +919,11 @@ export function Phone() {
                 : 'Android did not return any visible apps.'}
             </p>
           ) : (
-            <section className="paper">
-              {visible.map((a) => (
+            <section className="paper anim-rise">
+              {visible.map((a, idx) => (
                 <button
-                  className="row"
+                  className="row anim-item"
+                  style={{ animationDelay: `${Math.min(idx, 10) * 28}ms` }}
                   key={a.package}
                   disabled={busy}
                   onClick={() => scan(a.package)}
